@@ -11,6 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="favicon.ico" sizes="192x192">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -942,6 +943,8 @@
       <div class="row between"><h3 class="sub">앱으로 설치</h3><span class="pill none" id="installPill">확인 중</span></div>
       <p id="installText" class="note"></p>
       <div class="row"><button class="btn blue sm" type="button" id="installBtn" hidden>홈 화면에 설치</button></div>
+      <div class="row" id="scBox"><button class="btn ghost sm" type="button" data-sc="win">바탕화면 바로가기 받기 (Windows)</button><button class="btn ghost sm" type="button" data-sc="mac">바탕화면 바로가기 받기 (Mac)</button></div>
+      <p class="note" id="scNote">받은 파일을 바탕화면으로 옮기면 더블클릭으로 바로 열립니다. 이 주소는 인터넷에 올라가 있어 <b>PC를 꺼도 휴대폰에서 그대로</b> 쓸 수 있습니다.</p>
     </div>
 
     <div class="panel stack" id="tgCard">

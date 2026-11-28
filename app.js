@@ -203,6 +203,30 @@
   }
   window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installEvt = e; renderInstall(); });
   window.addEventListener("appinstalled", function () { installEvt = null; standalone = true; toast("앱을 설치했습니다. 홈 화면에서 열 수 있습니다"); renderInstall(); });
+  /* 바탕화면 바로가기 파일(.url / .webloc) 만들기 */
+  function appUrl() {
+    if (!/^https?:$/.test(location.protocol)) return "https://joyunglae-cell.github.io/reference-lab/";
+    return location.origin + location.pathname.replace(/[^/]*$/, "");
+  }
+  function shortcut(kind) {
+    var u = appUrl(), name, body, type;
+    if (kind === "mac") {
+      name = "ReferenceLab.webloc"; type = "application/x-apple-plist";
+      body = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n\t<key>URL</key>\n\t<string>' + u + "</string>\n</dict>\n</plist>\n";
+    } else {
+      name = "ReferenceLab.url"; type = "application/internet-shortcut";
+      body = "[InternetShortcut]\r\nURL=" + u + "\r\nIconFile=" + u + "favicon.ico\r\nIconIndex=0\r\n";
+    }
+    try {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([body], { type: type })); a.download = name;
+      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      toast(name + " 파일을 받았습니다 · 다운로드 폴더에서 바탕화면으로 옮기세요");
+    } catch (e) { copyText(u, "이 화면에서는 파일 받기가 막혀 있어 주소를 복사했습니다"); }
+    return body;
+  }
+  document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("[data-sc]"); if (b) shortcut(b.dataset.sc); });
+
   function renderInstall() {
     var pill = $("installPill"); if (!pill) return;
     var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -873,7 +897,7 @@
     on: on, emit: emit, show: show, onShow: onShow, guideTab: guideTab, anaTab: anaTab, refLinks: refLinks, linkCards: linkCards, goExplore: goExplore,
     fillHook: fillHook, addToBoard: addToBoard, setCalc: setCalc, aiReady: aiReady, provLabel: provLabel,
     board: function () { return board; },
-    emph: emph,
+    emph: emph, shortcut: shortcut, appUrl: appUrl,
     addLogRows: function (rows) { rows.forEach(function (r) { log.push(r); }); store.set("log", log); renderLog(); }
   };
 
