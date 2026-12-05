@@ -139,7 +139,32 @@
         '<div class="fact"><small>이 페이스면 월말</small><b class="num">' + won(pace) + "</b></div>" +
         '<div class="fact"><small>남은 ' + left + "일 하루 필요 순수익</small><b class=\"num\">" + (need > 0 ? won(need) : "달성") + "</b></div>" +
         '<div class="fact"><small>필요 하루 매출 (목표율 기준)</small><b class="num">' + (needSpend > 0 ? won(needSpend) : "—") + "</b></div>" +
-      "</div>";
+      "</div>" + scaleBlock(S, cur, passed, days, all, mFrom, t);
+  }
+  /* 매출 목표 · 순수익률 · 쏠림(한 캠페인·네트워크 의존도) */
+  function scaleBlock(S, cur, passed, days, all, mFrom, t) {
+    var gRev = +S.goalRevenue || 0, revPace = cur.rev / Math.max(1, passed) * days, html = "";
+    if (gRev) {
+      var r = cur.rev / gRev;
+      html += '<div class="goalnum"><b>' + won(cur.rev) + '</b><span class="note">매출 목표 ' + won(gRev) + " · " + pct(r, 0) + " · 이 페이스면 월말 " + won(revPace) + "</span></div>" +
+        '<div class="track"><i style="width:' + Math.min(100, r * 100).toFixed(1) + '%"></i></div>';
+    }
+    var mon = all.filter(function (e) { var d = parse(e.date); return d >= mFrom && d <= t; });
+    var by = {}, byNet = {};
+    mon.forEach(function (e) {
+      var k = e.camp || e.net || "기타"; (by[k] = by[k] || []).push(e);
+      var n = e.net || "기타"; (byNet[n] = byNet[n] || []).push(e);
+    });
+    var share = function (map) {
+      var tot = 0, top = null;
+      Object.keys(map).forEach(function (k) { var a = agg(map[k]); tot += Math.max(0, a.rev); if (!top || a.rev > top.rev) top = { k: k, rev: a.rev }; });
+      return top && tot > 0 ? { k: top.k, s: top.rev / tot } : null;
+    };
+    var c = share(by), n = share(byNet), items = [];
+    if (isFinite(cur.margin) && cur.rev > 0) items.push([cur.margin * 100 >= S.marginMin ? "ok" : "no", "이번 달 순수익률 <b>" + Math.round(cur.margin * 100) + "%</b> (목표 " + S.marginMin + "~" + S.marginMax + "%)"]);
+    if (c && Object.keys(by).length > 1) items.push([c.s > 0.5 ? "no" : "ok", "매출 1위 캠페인 <b>" + esc(c.k) + "</b> 비중 " + Math.round(c.s * 100) + "%" + (c.s > 0.5 ? " → 50%를 넘었습니다. 단가 인하·종료 한 번에 수익이 반토막 날 수 있으니 다음 머천트를 테스트하세요" : "")]);
+    if (n && Object.keys(byNet).length >= 1) items.push([n.s > 0.7 ? "tip2" : "ok", "1위 네트워크 " + esc(L.netName[n.k] || n.k) + " 비중 " + Math.round(n.s * 100) + "%" + (n.s > 0.7 ? " → 네트워크 2곳 이상으로 분산 권장" : "")]);
+    return html + (items.length ? '<ul class="checks">' + items.map(function (x) { return '<li class="' + x[0] + '">' + x[1] + "</li>"; }).join("") + "</ul>" : "");
   }
 
   /* 오늘 할 일: 기록을 보고 규칙으로 뽑는 액션 */

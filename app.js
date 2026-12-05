@@ -682,7 +682,7 @@
   }
   function renderSettings() {
     document.querySelectorAll("#themeSeg button, #themeSide button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.t === S.theme ? "true" : "false"); });
-    $("sMin").value = S.marginMin; $("sMax").value = S.marginMax; $("sGoal").value = S.goalProfit || ""; $("sRefCPL").value = S.refCPL || "";
+    $("sMin").value = S.marginMin; $("sMax").value = S.marginMax; $("sGoal").value = S.goalProfit || ""; $("sGoalRev").value = S.goalRevenue || ""; $("sRefCPL").value = S.refCPL || "";
     $("sGhToken").value = S.ghToken || "";
     renderSync();
     $("sVat").checked = !!S.vat; $("sWht").checked = !!S.wht;
@@ -719,6 +719,7 @@
     }
     bindNum("sMin", "marginMin", 0, 90); bindNum("sMax", "marginMax", 0, 90);
     $("sGoal").addEventListener("change", function () { S.goalProfit = Math.max(0, parseFloat($("sGoal").value) || 0); saveSettings(); });
+    $("sGoalRev").addEventListener("change", function () { S.goalRevenue = Math.max(0, parseFloat($("sGoalRev").value) || 0); saveSettings(); });
     $("sRefCPL").addEventListener("change", function () { S.refCPL = Math.max(0, parseFloat($("sRefCPL").value) || 0); saveSettings(); });
     $("sGhToken").addEventListener("change", function () { S.ghToken = $("sGhToken").value.trim(); saveSettings(); });
     $("ghConnect").addEventListener("click", function () {

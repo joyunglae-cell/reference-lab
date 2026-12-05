@@ -6,11 +6,11 @@
   var L = window.Lab, D = L.D, $ = L.$, esc = L.esc, won = L.won, fmt = L.fmt;
 
   /* ───────── 1) 월 목표 역산 ───────── */
-  var PF = ["pgGoal", "pgPayout", "pgApprove", "pgCpl", "pgCap", "pgFixed", "pgSettle", "pgWin"];
+  var PF = ["pgGoal", "pgPayout", "pgApprove", "pgCpl", "pgCap", "pgFixed", "pgSettle", "pgWin", "pgDbCap"];
   function val(id) { return Math.max(0, parseFloat($(id).value) || 0); }
   function plan() {
     var S = L.settings(), goal = val("pgGoal"), P = val("pgPayout"), a = val("pgApprove") / 100;
-    var cpl = val("pgCpl"), cap = val("pgCap"), fixed = val("pgFixed"), settle = val("pgSettle"), win = val("pgWin") / 100;
+    var cpl = val("pgCpl"), cap = val("pgCap"), fixed = val("pgFixed"), settle = val("pgSettle"), win = val("pgWin") / 100, dbCap = val("pgDbCap");
     var wht = S.wht ? 0.033 : 0;
     var perLeadRev = P * a * (1 - wht);                 // DB 1건당 실제 들어오는 돈(원천징수 후)
     var perLead = perLeadRev - cpl;                      // DB 1건당 순이익 (cpl은 부가세 포함 실제 지출)
@@ -27,6 +27,8 @@
     var hi = L.maxCPL(P, a, S.marginMin / 100, S.wht), loseCost = hi > 0 ? hi * 2 * 3 : cpl * 6;
     var tries = win > 0 ? Math.ceil(camps / win) : camps, testBudget = Math.max(0, tries - camps) * loseCost;
     var capital = dSpend * (settle + 15) + testBudget;
+    var mers = dbCap ? Math.max(1, Math.ceil(dLeads / dbCap)) : 0, hours = Math.max(camps, mers) * 15;
+    var goalRev = +S.goalRevenue || 0, yRev = rev * 12, yNet = goal * 12;
     var row = function (k, v, note) { return "<tr><th>" + k + '</th><td class="num"><b>' + v + "</b></td><td>" + (note || "") + "</td></tr>"; };
     var cls = margin >= S.marginMin / 100 ? "good" : margin > 0 ? "warn" : "bad";
     out.innerHTML =
@@ -38,11 +40,17 @@
       row("예상 순수익률", '<span class="pill ' + cls + '">' + Math.round(margin * 100) + "%</span>", "목표 " + S.marginMin + "~" + S.marginMax + "%") +
       row("동시에 돌릴 캠페인", camps + "개", "캠페인당 하루 " + won(cap) + " 상한 기준. 한 캠페인에 몰면 학습이 깨지고 위험이 커집니다") +
       row("이기는 캠페인 " + camps + "개 찾기", "약 " + tries + "개 테스트", "성공률 " + Math.round(win * 100) + "% 가정 · 실패분 손실 약 " + won(Math.round(testBudget / 1000) * 1000)) +
+      (mers ? row("필요한 머천트 수", mers + "개 이상", "머천트당 하루 DB 한도 " + fmt(dbCap) + "건 기준. 광고주 한도·마감에 막히지 않게 네트워크 2곳 이상에 나눠 담기") : "") +
+      row("하루 운영 시간", "약 " + (hours >= 60 ? Math.round(hours / 6) / 10 + "시간" : hours + "분"), "캠페인·머천트 1개당 하루 15분(점검·소재 교체·정산 확인) 기준") +
+      (goalRev ? row("목표 매출 대비", won(Math.round(rev)) + " / " + won(goalRev), rev > goalRev * 1.05 ? "이 단가·DB당 광고비로는 목표 순수익에 매출이 더 필요합니다 → DB당 광고비를 낮추거나 단가·승인율이 높은 머천트로" : "목표 매출 안에서 목표 순수익 달성 가능") : "") +
       row("필요 운전자금", won(Math.round(capital / 10000) * 10000), "광고비는 바로 나가고 정산은 " + settle + "일 뒤 → (정산 주기 + 15일) × 하루 광고비 + 테스트 손실") +
       "</tbody></table></div>" +
       '<ul class="checks">' +
       (capital > goal * 1.5 ? '<li class="no">운전자금이 월 목표의 ' + (Math.round(capital / Math.max(goal, 1) * 10) / 10) + "배입니다. 정산 주기가 짧은 네트워크(주 정산)를 우선하거나 목표를 단계적으로 올리세요.</li>" : "") +
       (camps >= 4 ? '<li class="tip2">캠페인 ' + camps + "개를 혼자 관리하려면 하루 점검 시간이 1시간 이상 필요합니다. 처음 2개월은 1~2개로 시작해 이 표의 1/3 목표부터 맞추세요.</li>" : "") +
+      (goalRev && goal / goalRev > S.marginMax / 100 + 0.05 ? '<li class="no">목표 순수익 ÷ 목표 매출 = <b>' + Math.round(goal / goalRev * 100) + "%</b> 순수익률이 필요합니다. 유료 광고 CPA에서 평균 " + S.marginMin + "~" + S.marginMax + "%를 넘기려면 이긴 캠페인 위주로만 돌려야 합니다. 매출 목표를 올리거나 순수익 목표를 단계적으로 잡으세요.</li>" : "") +
+      (yRev > 104000000 ? '<li class="tip2">연 매출 환산 ' + won(Math.round(yRev / 1e6) * 1e6) + " → 간이과세 기준(연 1억 400만 원)을 넘습니다. 사업자 등록 시 <b>일반과세자</b>(부가세 신고) 기준으로 준비하세요.</li>" : "") +
+      (yNet >= 88000000 ? '<li class="tip2">연 순수익 환산 ' + won(yNet) + " → 종합소득세 35% 이상 구간입니다. 장부·경비 관리와 <b>법인 전환 여부를 세무사와 검토</b>하세요.</li>" : "") +
       '<li class="tip2">이 표는 "목표 DB당 광고비를 지킬 때"의 계획입니다. 실제 DB당 광고비는 3단계 점검에서 확인해 여기 값을 바꿔 보세요.</li></ul>';
     L.store.set("plan", PF.reduce(function (o, id) { o[id] = $(id).value; return o; }, {}));
   }
@@ -50,7 +58,14 @@
     if (!$("pgOut")) return;
     var S = L.settings(), saved = L.store.get("plan", {}) || {};
     var P = 30000, a = 0.7, mid = Math.round(L.maxCPL(P, a, (S.marginMin + S.marginMax) / 200, S.wht) / 100) * 100;
-    var dflt = { pgGoal: S.goalProfit || 3000000, pgPayout: P, pgApprove: 70, pgCpl: mid, pgCap: 50000, pgFixed: 50000, pgSettle: 30, pgWin: 33 };
+    var dflt = { pgGoal: S.goalProfit || 3000000, pgPayout: P, pgApprove: 70, pgCpl: mid, pgCap: 50000, pgFixed: 50000, pgSettle: 30, pgWin: 33, pgDbCap: 30 };
+    document.querySelectorAll("[data-pgp]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var p = { s: [3000000, 50000, 50000], m: [10000000, 300000, 300000], l: [15000000, 500000, 500000] }[b.dataset.pgp];
+        $("pgGoal").value = p[0]; $("pgCap").value = p[1]; $("pgFixed").value = p[2]; plan();
+        L.toast("월 순수익 " + won(p[0]) + " 단계 값으로 계산했습니다");
+      });
+    });
     PF.forEach(function (id) { $(id).value = saved[id] != null && saved[id] !== "" ? saved[id] : dflt[id]; $(id).addEventListener("input", plan); });
     $("pgFromCalc").addEventListener("click", function () {
       if ($("cPayout") && +$("cPayout").value) $("pgPayout").value = $("cPayout").value;
