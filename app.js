@@ -68,7 +68,7 @@
     claudeKey: "", claudeModel: "claude-opus-5", geminiKey: "", geminiModel: "gemini-3.5-flash",
     web: true, marginMin: 30, marginMax: 40, vat: true, wht: true, netUrls: {}, goalProfit: 3000000, ghToken: "", gistId: "",
     taxMode: "person", aiLimit: 0, tgToken: "", tgChat: "", tgAuto: false, tgLast: "",
-    imgModel: "gemini-3.1-flash-image", ytKey: ""
+    imgModel: "gemini-3.1-flash-image", ytKey: "", bizType: "free33", taxDeps: 0, taxExtra: 0, fixedCost: 0, slots: 8
   };
   var S = Object.assign({}, DEFAULTS, store.get("settings", {}));
   // 예전 기본 모델을 쓰던 설정은 최신 기본값으로 올림 (직접 고른 다른 모델은 그대로)
@@ -636,7 +636,7 @@
   function autoTelegram() {
     var today = new Date().toISOString().slice(0, 10);
     if (!S.tgAuto || !S.tgToken || !S.tgChat || S.tgLast === today || !L().dash) return;
-    sendTelegram(L().dash.summaryText()).then(function () { S.tgLast = today; saveSettings(); }, function () {});
+    sendTelegram(L().report ? L().report.text() : L().dash.summaryText()).then(function () { S.tgLast = today; saveSettings(); }, function () {});
   }
 
   /* ───────── 설정 화면 ───────── */
@@ -682,7 +682,7 @@
   }
   function renderSettings() {
     document.querySelectorAll("#themeSeg button, #themeSide button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.t === S.theme ? "true" : "false"); });
-    $("sMin").value = S.marginMin; $("sMax").value = S.marginMax; $("sGoal").value = S.goalProfit || ""; $("sGoalRev").value = S.goalRevenue || ""; $("sRefCPL").value = S.refCPL || "";
+    $("sMin").value = S.marginMin; $("sMax").value = S.marginMax; $("sGoal").value = S.goalProfit || ""; $("sGoalRev").value = S.goalRevenue || ""; $("sSlots").value = S.slots || 8; $("sFixed").value = S.fixedCost || ""; $("sBiz").value = S.bizType || "free33"; $("sTaxDeps").value = S.taxDeps || 0; $("sTaxExtra").value = S.taxExtra || ""; $("sRefCPL").value = S.refCPL || "";
     $("sGhToken").value = S.ghToken || "";
     renderSync();
     $("sVat").checked = !!S.vat; $("sWht").checked = !!S.wht;
@@ -720,6 +720,18 @@
     bindNum("sMin", "marginMin", 0, 90); bindNum("sMax", "marginMax", 0, 90);
     $("sGoal").addEventListener("change", function () { S.goalProfit = Math.max(0, parseFloat($("sGoal").value) || 0); saveSettings(); });
     $("sGoalRev").addEventListener("change", function () { S.goalRevenue = Math.max(0, parseFloat($("sGoalRev").value) || 0); saveSettings(); });
+    [["sSlots", "slots"], ["sFixed", "fixedCost"], ["sTaxDeps", "taxDeps"], ["sTaxExtra", "taxExtra"]].forEach(function (p) {
+      $(p[0]).addEventListener("change", function () { S[p[1]] = Math.max(0, parseFloat($(p[0]).value) || 0); if (p[1] === "slots" && !S.slots) S.slots = 8; saveSettings(); });
+    });
+    $("sBiz").addEventListener("change", function () {
+      S.bizType = $("sBiz").value;
+      // 사업 형태에 맞춰 수익 계산 기준(광고비 부가세 · 3.3% 원천징수)도 함께 맞춤
+      if (S.bizType === "free33") { S.taxMode = "person"; S.vat = true; S.wht = true; }
+      else if (S.bizType === "simple") { S.taxMode = "custom"; S.vat = true; S.wht = false; }
+      else { S.taxMode = "business"; S.vat = false; S.wht = false; }
+      saveSettings(); renderSettings();
+      toast("사업 형태를 바꿨습니다 · 광고비 부가세 " + (S.vat ? "비용 포함" : "환급(비용 제외)") + " · 3.3% 원천징수 " + (S.wht ? "차감" : "없음"));
+    });
     $("sRefCPL").addEventListener("change", function () { S.refCPL = Math.max(0, parseFloat($("sRefCPL").value) || 0); saveSettings(); });
     $("sGhToken").addEventListener("change", function () { S.ghToken = $("sGhToken").value.trim(); saveSettings(); });
     $("ghConnect").addEventListener("click", function () {
@@ -764,7 +776,7 @@
     $("sTgAuto").addEventListener("change", function () { S.tgAuto = $("sTgAuto").checked; saveSettings(); renderSettings(); });
     $("tgSend").addEventListener("click", function () {
       $("tgMsg").textContent = "보내는 중…";
-      sendTelegram(L().dash.summaryText()).then(function (m) { $("tgMsg").textContent = m; }, function (e) { $("tgMsg").textContent = e.message; });
+      sendTelegram(L().report ? L().report.text() : L().dash.summaryText()).then(function (m) { $("tgMsg").textContent = m; }, function (e) { $("tgMsg").textContent = e.message; });
     });
     $("sWeb").addEventListener("change", function () { S.web = $("sWeb").checked; saveSettings(); });
     $("engines").addEventListener("change", function (e) {
@@ -898,7 +910,7 @@
     on: on, emit: emit, show: show, onShow: onShow, guideTab: guideTab, anaTab: anaTab, refLinks: refLinks, linkCards: linkCards, goExplore: goExplore,
     fillHook: fillHook, addToBoard: addToBoard, setCalc: setCalc, aiReady: aiReady, provLabel: provLabel,
     board: function () { return board; },
-    emph: emph, shortcut: shortcut, appUrl: appUrl,
+    emph: emph, sendTelegram: function (t) { return sendTelegram(t); }, shortcut: shortcut, appUrl: appUrl,
     addLogRows: function (rows) { rows.forEach(function (r) { log.push(r); }); store.set("log", log); renderLog(); }
   };
 

@@ -841,3 +841,21 @@ input.numf { font-variant-numeric: tabular-nums; }
 .lpkit ul { margin: 6px 0 0; padding-left: 0; list-style: none; display: grid; gap: 4px; font-size: 13.5px; }
 .lpkit li.now { font-weight: 700; }
 .lpkit li small { display: block; color: var(--muted); font-size: 11.5px; }
+
+/* v15 한번에 넣기 · 보고서 · 세금 */
+.dropzone { border: 2px dashed var(--line, rgba(127,127,127,.35)); border-radius: 14px; padding: 18px; text-align: center; color: var(--muted); line-height: 1.6; transition: background .15s, border-color .15s; }
+.dropzone.on { border-color: var(--accent, #1FB865); background: rgba(31,184,101,.08); color: inherit; }
+.bmk { cursor: grab; white-space: nowrap; }
+.grabtbl input[type="text"], .grabtbl select { min-width: 0; width: 100%; }
+.grabtbl td:nth-child(2) { min-width: 180px; }
+.grabtbl td.n input { width: 96px; }
+.agent { border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 12px; padding: 10px 14px; margin-top: 8px; }
+.agent p { margin: 6px 0 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.rbtbl td { vertical-align: top; }
+.rbtbl td:nth-child(7) { min-width: 200px; font-size: 13px; }
+.rbpicks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.rbpick { border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.rbpick small { color: var(--muted); }
+.fact.good b { color: var(--good, #15803d); }
+tr.goodrow b { color: var(--good, #15803d); }
+#rbBox, #taxBox, #grabBox { min-width: 0; }

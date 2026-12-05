@@ -278,6 +278,6 @@
     L.on("picks", function () { if (!$("merchant").hidden) renderNets(); });
     L.onShow.merchant = function () { renderNets(); query(); };
   }
-  L.merchant = { score: score, mediaRules: mediaRules, myStats: myStats, picks: picks, savePicks: savePicks, catalog: catalog };
+  L.merchant = { score: score, mediaRules: mediaRules, myStats: myStats, picks: picks, savePicks: savePicks, catalog: catalog, importText: importText, query: query, mine: mine, saveMine: saveMine, net: function () { return net; } };
   (L.extraInits = L.extraInits || []).push(init);
 })();

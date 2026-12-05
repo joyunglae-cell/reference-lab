@@ -85,6 +85,27 @@
       <div class="mqlist" id="mqList"></div>
       <p class="note">점수 = 수익 여유 40 + 승인율 12 + 인기 8 + 내 주력 채널 허용 18 + 허용 매체 수 6 + 단가 규모 16 − 위험(심의·낮은 승인율·마감). 승인율을 모르면 70%로 계산합니다(*). <span id="mcBase"></span></p>
     </div>
+    <div class="panel stack" id="grabBox">
+      <div class="row between"><h3 class="sub">한번에 넣기 <small class="muted">링크 붙여넣기 · 표/목록 드래그 · 여러 네트워크 동시에</small></h3><a class="btn blue sm bmk" id="grabBm" href="#">📌 레퍼런스랩 수집</a></div>
+      <div class="dropzone" id="grabDrop" tabindex="0">네트워크 화면의 목록·표를 드래그해서 <b>여기에 놓거나</b>, 아래 칸에 <b>붙여넣기(Ctrl+V)</b> 하세요.<br><small>광고 페이지 링크는 한 줄에 하나씩 · 표는 머리글(캠페인·단가·승인율)까지 함께 복사하면 가장 정확합니다.</small></div>
+      <label class="f full">링크 · 표 · 목록<textarea id="grabText" rows="4" placeholder="https://tenping.kr/...&#10;https://dbdbdeep.com/...&#10;또는 표 복사 (캠페인	단가	승인율	허용 매체)"></textarea></label>
+      <div class="row"><button class="btn ghost" type="button" id="grabRun">읽기</button></div>
+      <div id="grabOut"></div>
+      <details class="rowsbox"><summary><b>📌 수집 버튼 설치 · 사용법</b> (네트워크 화면에서 한 번 클릭으로 목록 가져오기)</summary>
+        <ol class="steps">
+          <li>PC 크롬에서 <b>Ctrl+Shift+B</b>로 즐겨찾기 막대를 켭니다.</li>
+          <li>위의 파란 <b>📌 레퍼런스랩 수집</b> 버튼을 즐겨찾기 막대로 <b>끌어다 놓습니다</b> (누르지 말고 끌기).</li>
+          <li>텐핑·디비디비딥 등에 로그인해 캠페인 목록 화면을 엽니다.</li>
+          <li>즐겨찾기 막대의 <b>레퍼런스랩 수집</b>을 누르면, 화면의 표(없으면 단가·%가 있는 카드 목록)를 읽어 새 탭의 레퍼런스랩으로 보냅니다. <b>원하는 부분만 드래그해 선택한 뒤 누르면 그 부분만</b> 가져옵니다.</li>
+          <li>새 탭에서 네트워크·단가를 확인하고 <b>내 목록에 추가</b> 또는 <b>후보에 담기</b>를 누릅니다.</li>
+        </ol>
+        <p class="note">수집 버튼은 내 브라우저에서 <b>내가 보고 있는 화면만</b> 읽습니다. 아이디·비밀번호를 저장하거나 대신 로그인하지 않습니다. 네트워크 이용약관에서 자동 수집을 금지하는지 한 번 확인하세요. 휴대폰 브라우저는 즐겨찾기 버튼 실행이 제한적이라 PC에서 쓰는 것을 권합니다.</p>
+      </details>
+      <details class="rowsbox" id="agentBox"><summary><b>🤖 에이전트에게 맡기기</b> (Claude in Chrome 등 내 브라우저에서 일하는 AI)</summary>
+        <p class="note">로그인이 필요한 화면(진행 캠페인·마이페이지 정산·광고 관리자)은 <b>내가 로그인해 둔 브라우저에서 일하는 AI 에이전트</b>에게 시키는 것이 안전합니다. 아래 지시문을 복사해 에이전트에게 주면 표로 정리해 레퍼런스랩에 붙여넣습니다. 최종 '가져오기'·'추가'는 직접 확인하고 누르세요.</p>
+        <div id="agentList"></div>
+      </details>
+    </div>
     <details class="panel stack pastebox" id="mqPasteBox">
       <summary><b>네트워크 실제 목록 넣기</b> <span class="note">가장 정확한 방법 · 로그인한 네트워크 화면에서 표를 복사해 붙여넣기</span></summary>
       <ol class="steps">
@@ -355,6 +376,8 @@
         <ul class="checks" id="actions"></ul>
       </div>
     </div>
+    <div class="panel stack" id="rbBox"></div>
+    <div class="panel stack" id="taxBox"></div>
 
     <div class="panel stack">
       <div class="row between">
@@ -905,6 +928,18 @@
         <div class="inputs">
           <label class="f full">월 목표 순수익 (원)<input type="number" id="sGoal" min="0" step="100000" placeholder="예: 10000000"></label>
           <label class="f full">월 목표 매출 (원 · 정산 기준)<input type="number" id="sGoalRev" min="0" step="1000000" placeholder="예: 30000000"></label>
+          <label class="f">운영 캠페인 칸 수 (동시에 돌릴 목표 · 6~10)<input type="number" id="sSlots" min="1" max="30" step="1"></label>
+          <label class="f">월 고정비 (원 · 툴·도메인·외주)<input type="number" id="sFixed" min="0" step="10000"></label>
+        </div>
+        <h3 class="sub">세금 기준 <small class="muted">세후 순수익 · 세금 적립 계산</small></h3>
+        <div class="inputs">
+          <label class="f full">사업 형태<select id="sBiz">
+            <option value="free33">3.3% 프리랜서 (사업자 미등록 · 정산 때 3.3% 원천징수)</option>
+            <option value="simple">간이과세자 (연 매출 1억 400만 원 미만)</option>
+            <option value="general">일반과세자 (부가세 신고)</option>
+          </select></label>
+          <label class="f">부양가족 수 (본인 제외 · 기본공제)<input type="number" id="sTaxDeps" min="0" max="10" step="1"></label>
+          <label class="f">기타 소득공제 (원 · 연간, 노란우산 등)<input type="number" id="sTaxExtra" min="0" step="100000"></label>
           <label class="f full">기준 DB당 광고비 (원, 머천트 평가용 · 내 실적이 쌓이면 자동으로 실적 사용)<input type="number" id="sRefCPL" min="0" step="1000" placeholder="10000"></label>
           <label class="f">목표 순수익률 하한 (%)<input type="number" id="sMin" min="0" max="90"></label>
           <label class="f">목표 순수익률 상한 (%)<input type="number" id="sMax" min="0" max="90"></label>
@@ -979,14 +1014,25 @@
 
     <div class="panel stack" id="tgCard">
       <div class="row between"><h3 class="sub">텔레그램 알림</h3><span class="pill none" id="tgPill">꺼짐</span></div>
-      <p class="note">점검일, 광고비 누락, 단가 하락, 손실 캠페인 같은 '오늘 할 일'을 텔레그램으로 받습니다. 텔레그램에서 <b>@BotFather</b>로 봇을 만들어 토큰을 받고, 봇에게 아무 메시지를 보낸 뒤 대화 ID를 넣으세요. 토큰은 이 기기에만 저장됩니다.</p>
+      <p class="note"><b>일일 보고서</b>(어제 성과 · 캠페인별 증액/유지/교체/끄기/종료 판정 · 빈자리 후보 · 세후 순수익)를 텔레그램으로 받습니다. <b>PC가 꺼져 있어도 매일 아침 자동으로</b> 받으려면 아래 'GitHub 자동 보고서'를 켜세요. 텔레그램에서 <b>@BotFather</b>로 봇을 만들어 토큰을 받고, 봇에게 아무 메시지를 보낸 뒤 대화 ID를 넣으세요. 토큰은 이 기기에만 저장됩니다.</p>
       <div class="inputs">
         <label class="f">봇 토큰<input type="password" id="sTgToken" autocomplete="off" placeholder="123456:ABC..."></label>
         <label class="f">대화 ID (chat id)<input type="text" id="sTgChat" placeholder="예: 123456789"></label>
-        <label class="toggle full"><input type="checkbox" id="sTgAuto"> 하루 한 번, 앱을 열 때 오늘 할 일을 자동 전송</label>
+        <label class="toggle full"><input type="checkbox" id="sTgAuto"> 하루 한 번, 앱을 열 때 일일 보고서를 자동 전송</label>
       </div>
-      <div class="row"><button class="btn ghost sm" type="button" id="tgSend">지금 오늘 요약 보내기</button><span class="note" id="tgMsg"></span></div>
+      <div class="row"><button class="btn ghost sm" type="button" id="tgSend">지금 일일 보고서 보내기</button><span class="note" id="tgMsg"></span></div>
       <p class="note warnnote">claude.ai 미리보기 안에서는 외부 전송이 막혀 있어, PC 파일 버전이나 Netlify 등으로 올린 사이트에서 동작합니다.</p>
+      <details class="rowsbox" id="ghaBox"><summary><b>⏰ GitHub 자동 보고서</b> · PC·휴대폰이 꺼져 있어도 매일 아침 8시에 텔레그램으로</summary>
+        <p class="note">GitHub 서버가 매일 아침 내 비공개 Gist(동기화된 기록)를 읽어, 이 앱과 같은 기준으로 판정한 일일 보고서를 보냅니다. 처음 한 번만 비밀값 3개를 넣으면 됩니다.</p>
+        <ol class="steps">
+          <li>앱 설정에서 <b>GitHub 연결(동기화)</b>이 켜져 있는지 확인합니다. 보고서는 동기화된 기록으로 만들어집니다.</li>
+          <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub 토큰 만들기</a> → Account permissions의 <b>Gists: Read-only</b>(동기화용 토큰을 그대로 써도 됨).</li>
+          <li><a href="https://github.com/joyunglae-cell/reference-lab/settings/secrets/actions" target="_blank" rel="noopener noreferrer">reference-lab 저장소 → Settings → Secrets and variables → Actions</a>에서 <b>New repository secret</b>으로 3개 추가:
+            <br><code>GIST_TOKEN</code> = 위 토큰 · <code>TG_TOKEN</code> = 텔레그램 봇 토큰 · <code>TG_CHAT</code> = 대화 ID</li>
+          <li><a href="https://github.com/joyunglae-cell/reference-lab/actions/workflows/daily-report.yml" target="_blank" rel="noopener noreferrer">Actions → daily-report</a>에서 <b>Run workflow</b>를 눌러 바로 한 번 받아 봅니다. 이후 매일 08시경 자동으로 옵니다(GitHub 사정으로 몇 분~수십 분 늦을 수 있음).</li>
+        </ol>
+        <p class="note">비밀값은 GitHub에 암호화되어 저장되고 실행 기록에도 보이지 않습니다. 실행 기록에는 금액·캠페인명 없이 '보냈습니다'만 남습니다. 공개 저장소의 예약 실행은 60일 동안 저장소 변경이 없으면 멈출 수 있으니, 멈추면 Actions 화면에서 다시 켜세요.</p>
+      </details>
     </div>
 
     <div class="panel stack" id="storageCard">
@@ -1067,5 +1113,8 @@
 <script src="refs.js"></script>
 <script src="plan.js"></script>
 <script src="lpfit.js"></script>
+<script src="report.js"></script>
+<script src="rebal.js"></script>
+<script src="grab.js"></script>
 </body>
 </html>
