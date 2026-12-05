@@ -612,6 +612,22 @@
     $("mkPromptReset").addEventListener("click", function () { delete $("mkPrompt").dataset.edited; $("mkPrompt").value = buildPrompt(readForm()); });
     $("mkPromptCopy").addEventListener("click", function () { L.copyText($("mkPrompt").value, "이미지 지시문을 복사했습니다"); });
     $("mkGen").addEventListener("click", genImage);
+    // 이미지 생성 한도가 막혔을 때도: 내 사진(또는 Gemini 앱에서 만든 이미지)을 배경으로 제목 합성
+    $("mkBgFile").addEventListener("change", function () {
+      var f = $("mkBgFile").files[0]; if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        var id = cur, url = rd.result, im = new Image();
+        im.onload = function () {
+          imgs[id] = [url].concat(imgs[id] || []).slice(0, 8);
+          if (cur === id) { bg = im; draw(); thumbs(); }
+          var msg = $("mkMsg"); delete msg.dataset.busy; msg.dataset.keep = id;
+          msg.textContent = "내 사진을 배경으로 넣었습니다. 제목·소제목이 합성됐습니다. PNG 저장을 누르세요."; made();
+        };
+        im.src = url;
+      };
+      rd.readAsDataURL(f); $("mkBgFile").value = "";
+    });
     $("bkAi").addEventListener("click", aiBatch);
     $("bkCopy").addEventListener("click", function () { L.copyText(batchTSV(), "소재 묶음을 복사했습니다. 구글시트 A1에 붙여넣으세요"); made(); });
     $("bkTable").addEventListener("click", function (e) {

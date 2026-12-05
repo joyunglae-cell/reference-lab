@@ -859,3 +859,5 @@ input.numf { font-variant-numeric: tabular-nums; }
 .fact.good b { color: var(--good, #15803d); }
 tr.goodrow b { color: var(--good, #15803d); }
 #rbBox, #taxBox, #grabBox { min-width: 0; }
+.err, #mkMsg { white-space: pre-line; }
+.filebtn { cursor: pointer; }

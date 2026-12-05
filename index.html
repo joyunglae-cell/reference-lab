@@ -255,6 +255,7 @@
         <div class="mkcanvas"><canvas id="mkCanvas" width="1080" height="1080" aria-label="광고 이미지 시안"></canvas></div>
         <div class="row">
           <button class="btn blue" type="button" id="mkGen">나노바나나로 이미지 생성</button>
+          <label class="btn ghost filebtn">내 사진으로 만들기<input type="file" id="mkBgFile" accept="image/*" hidden></label>
           <button class="btn ghost" type="button" id="mkDown">PNG 저장</button>
           <label class="toggle"><input type="checkbox" id="mkOverlay" checked> 제목·소제목 글자 합성</label>
         </div>
@@ -990,6 +991,7 @@
               <option value="gemini-3.1-flash-lite-image">나노바나나 2 Lite (저렴)</option>
             </datalist>
           </label>
+          <p class="note full warnnote"><b>Gemini 구독(AI Pro·Ultra)과 API 키는 별개입니다.</b> 구독은 Gemini 앱(gemini.google.com)에서만 쓰이고, 이 앱이 쓰는 API 키는 무료 등급 한도(분당·일일, 이미지 모델은 0일 수 있음)가 따로 있습니다. 한도 오류가 나면 AI Studio(aistudio.google.com)에서 이 키의 프로젝트에 <b>결제(Billing)를 연결</b>하세요. 결제 없이 쓰려면: 이미지는 '지시문 복사 → Gemini 앱에서 생성 → 내 사진으로 만들기', 분석은 Claude API 키를 함께 넣어 두면 자동 전환됩니다.</p>
           <div class="row full"><button class="btn ghost sm" type="button" id="gemLatest">최신 모델 자동 불러오기</button><span class="note" id="gemLatestMsg">Gemini 키를 넣고 누르면 내 키로 쓸 수 있는 가장 새 모델로 바꿉니다. 모델이 종료되면 사용할 때 자동으로 바뀝니다.</span></div>
           <label class="f">YouTube Data API 키 (레퍼런스 조회수 순 검색)<input type="password" id="sYtKey" autocomplete="off" placeholder="AIza..."></label>
           <p class="note full">광고 이미지 생성은 AI 엔진 선택과 관계없이 <b>Gemini API 키</b>로 동작합니다. YouTube 키는 Google Cloud 콘솔에서 YouTube Data API v3를 켜고 만든 키를 넣으세요(무료 할당량 하루 10,000단위, 검색 1회 약 100단위).</p>

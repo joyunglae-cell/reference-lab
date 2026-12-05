@@ -150,6 +150,44 @@ window.LabAI = (function () {
     return id;
   }
 
+  /* ───── Gemini 사용 한도 초과(429) 처리 ─────
+     무료 등급은 분당·일일 호출 수와 웹 검색 연동 횟수에 한도가 있고, 이미지 모델은 무료 한도가 0인 경우가 많습니다. */
+  function quota(r) {
+    var e = (r && r.json && r.json.error) || {}, msg = String(e.message || ""), det = e.details || [];
+    var is = r && (r.status === 429 || e.status === "RESOURCE_EXHAUSTED" || /quota|rate.?limit|exhausted/i.test(msg));
+    if (!is) return null;
+    var delay = 0, ids = [];
+    det.forEach(function (d) {
+      if (d.retryDelay) delay = parseFloat(d.retryDelay) || 0;
+      (d.violations || []).forEach(function (v) { ids.push(String(v.quotaId || v.quotaMetric || "")); });
+    });
+    var all = msg + " " + ids.join(" ");
+    return { delay: delay, day: /PerDay|per day|daily/i.test(all), zero: /limit:\s*0\b/i.test(all), free: /free.?tier/i.test(all), msg: msg };
+  }
+  function wait(ms, signal) { return new Promise(function (res) { var t = setTimeout(res, ms); if (signal) signal.addEventListener("abort", function () { clearTimeout(t); res(); }); }); }
+  function quotaText(kind, model, q, tried) {
+    var lines = [];
+    if (kind === "image") {
+      lines.push("Gemini 이미지 생성 한도를 넘었습니다 (모델 " + model + ").");
+      lines.push(q.zero || q.free ? "이미지 모델(나노바나나)은 무료 등급에서 쓸 수 있는 양이 0이거나 매우 적습니다. → AI Studio(aistudio.google.com)에서 이 API 키의 프로젝트에 결제(Billing)를 연결해 유료 등급으로 올리면 바로 됩니다. 비용은 이미지 1장에 수십 원 수준입니다(모델마다 다름)."
+        : q.day ? "오늘 쓸 수 있는 양을 다 썼습니다. 내일 다시 하거나, AI Studio에서 결제를 연결해 한도를 늘리세요."
+        : "짧은 시간에 너무 많이 요청했습니다. 1분 뒤 다시 누르세요.");
+      lines.push("지금 바로 필요하면: ① '이미지 생성 지시문 보기 → 지시문 복사' → Gemini 앱(gemini.google.com)에 붙여넣어 이미지를 만들고 저장 → ② '내 사진으로 만들기'로 올리면 제목·소제목을 합성해 PNG로 저장할 수 있습니다. (내 실제 사진도 됩니다)");
+    } else {
+      lines.push("Gemini 분석 한도를 넘었습니다 (모델 " + model + (tried && tried.length ? ", 자동으로 " + tried.join(" → ") + "까지 시도" : "") + ").");
+      lines.push(q.day ? "오늘 무료로 쓸 수 있는 양을 다 썼습니다. 내일 다시 하거나, AI Studio(aistudio.google.com)에서 결제를 연결해 유료 등급으로 올리세요."
+        : q.zero ? "이 모델은 무료 등급에서 쓸 수 없습니다. 설정에서 Gemini 모델을 Flash(또는 Flash-Lite)로 바꾸거나 결제를 연결하세요."
+        : "짧은 시간에 너무 많이 요청했습니다. 1분 뒤 다시 시도하세요.");
+      lines.push("대안: 설정에서 'AI가 웹 검색 사용'을 끄면 한도를 덜 씁니다 · Claude API 키를 함께 넣어 두면 Gemini 한도 초과 때 자동으로 Claude로 분석합니다.");
+    }
+    lines.push("참고: Gemini 앱 구독(Google AI Pro·Ultra)은 gemini.google.com 앱용이고, API 키 한도에는 포함되지 않습니다. API는 AI Studio에서 결제를 따로 연결해야 늘어납니다.");
+    lines.push("사용량 확인: https://ai.dev/rate-limit");
+    var err = new Error(lines.join("\n"));
+    err.code = "quota";
+    return err;
+  }
+  var LIGHT = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"];
+
   /* ───── Gemini API (REST) ───── */
   async function runGemini(o) {
     var s = o.settings;
@@ -190,8 +228,22 @@ window.LabAI = (function () {
       if (!r.ok && r.status === 404) { var nm = await healModel(s, "text"); if (nm && nm !== model) { model = nm; r = await call(body); } }
       // 도구 조합을 지원하지 않는 모델이면 도구 없이 한 번 더
       if (!r.ok && r.status === 400 && body.tools) { delete body.tools; r = await call(body); }
+      // 한도 초과(429): ① 웹 검색 연동 빼고 ② 잠깐 기다렸다가 ③ 가벼운 모델로
+      var q = quota(r), tried = [], first = model;
+      if (q && body.tools) { delete body.tools; r = await call(body); q = quota(r); }
+      if (q && !q.day && q.delay > 0 && q.delay <= 20) { await wait(q.delay * 1000 + 500, o.signal); r = await call(body); q = quota(r); }
+      for (var li = 0; q && li < LIGHT.length; li++) {
+        if (LIGHT[li] === model) continue;
+        model = LIGHT[li]; tried.push(model);
+        r = await call(body);
+        if (!r.ok && r.status === 404) { q = { delay: 0, day: false }; continue; }
+        q = quota(r);
+        if (r.ok) o.note = "Gemini " + first + " 한도 초과로 " + model + "(으)로 분석했습니다.";
+      }
+      if (q) throw quotaText("text", first, q, tried);
     } catch (e) {
       if (o.signal && o.signal.aborted) throw { code: "cancelled" };
+      if (e && e.code === "quota") throw e;
       throw new Error("Gemini API에 연결하지 못했습니다. (claude.ai 미리보기 안에서는 외부 API 호출이 막혀 있습니다)");
     }
     if (!r.ok) {
@@ -203,6 +255,7 @@ window.LabAI = (function () {
     var text = cand && cand.content && cand.content.parts
       ? cand.content.parts.map(function (p) { return p.text || ""; }).join("") : "";
     if (!text) throw new Error("Gemini가 빈 응답을 보냈습니다" + (cand && cand.finishReason ? " (" + cand.finishReason + ")" : "") + ".");
+    if (o.note) text = "> ℹ️ " + o.note + "\n\n" + text;
     var src = cand.groundingMetadata && cand.groundingMetadata.groundingChunks;
     if (src && src.length) {
       text += "\n\n### 참고한 출처\n" + src.filter(function (c) { return c.web; }).slice(0, 8)
@@ -255,7 +308,16 @@ window.LabAI = (function () {
     else if (o.provider === "gemini") p = runGemini(o);
     else if (o.provider === "builtin") p = runBuiltin(o);
     else throw new Error("AI가 꺼져 있습니다.");
-    var res = await p;
+    var res;
+    try { res = await p; }
+    catch (e) {
+      // Gemini 한도 초과 + Claude 키가 있으면 Claude로 자동 전환
+      if (e && e.code === "quota" && o.provider === "gemini" && o.settings && o.settings.claudeKey) {
+        var on = o.onText, said = false;
+        o.onText = function (t) { on((said ? "" : "> ℹ️ Gemini 한도 초과로 Claude로 분석했습니다.\n\n") + t); };
+        res = await runClaude(o); said = true;
+      } else throw e;
+    }
     if (window.LabStore) { var nu = usage(); nu.calls += 1; window.LabStore.set("aiUsage", nu); }
     return res;
   }
@@ -285,8 +347,19 @@ window.LabAI = (function () {
       if (!r.ok && r.status === 404) { var nm = await healModel(s, "image"); if (nm && nm !== model) { model = nm; r = await call(body); } }
       // 비율 지정을 모르는 모델이면 비율 없이 한 번 더
       if (!r.ok && r.status === 400 && body.generationConfig.imageConfig) { delete body.generationConfig.imageConfig; r = await call(body); }
+      var q = quota(r), first = model;
+      if (q && !q.day && !q.zero && q.delay > 0 && q.delay <= 20) { await wait(q.delay * 1000 + 500, o.signal); r = await call(body); q = quota(r); }
+      if (q) {
+        // 다른 이미지 모델로 한 번 (모델마다 한도가 따로인 경우)
+        var alt = ["gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"].filter(function (x) { return x !== model; })[0];
+        model = alt; var r2 = await call(body);
+        if (r2.ok) r = r2; else { model = first; if (!(r2.status === 404)) q = quota(r2) || q; }
+        q = r.ok ? null : q;
+      }
+      if (q) throw quotaText("image", first, q);
     } catch (e) {
       if (o.signal && o.signal.aborted) throw { code: "cancelled" };
+      if (e && e.code === "quota") throw e;
       throw new Error("Gemini API에 연결하지 못했습니다. (claude.ai 미리보기 안에서는 외부 API 호출이 막혀 있습니다. PC 파일 버전이나 Netlify 등 내 사이트에서 쓰세요)");
     }
     if (!r.ok) {
