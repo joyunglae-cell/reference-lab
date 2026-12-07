@@ -35,6 +35,7 @@
     startup: ["수익 과장 걱정", "예상 매출이 아니라 실제 운영 조건(가맹비·인테리어·로열티)을 먼저 안내합니다."]
   };
 
+  var CLICHE = /(놓치지 마세요|지금 바로|특별한 기회|완벽한|혁신적|최고의|놀라운|단 하나의|꿀팁|대박|역대급|무조건|100%|여러분|압도적|강력 추천)/;
   var STOP = ["매달", "매월", "정말", "진짜", "무료", "확인", "지금", "바로", "정리", "안내", "이것", "모르고", "하면", "하세요", "있어요", "드려요", "받아보세요", "분들", "많이", "물어보신"];
   function tokens(s) {
     return String(s || "").replace(/[\[\]()'"“”‘’!?,.·~…:]/g, " ").split(/\s+/).filter(function (w) {
@@ -107,6 +108,8 @@
     if (String(title || "").length > max) issues.push("제목이 " + String(title).length + "자로 깁니다(" + max + "자 안팎)");
     if (!/\d/.test(String(title || "") + String(sub || ""))) issues.push("제목·소제목에 숫자가 없습니다(금액·기간·시간 하나)");
     if (String(sub || "").length > 40) issues.push("소제목이 40자를 넘습니다");
+    var cl = (String(title || "") + " " + String(sub || "") + " " + String(page || "").slice(0, 400)).match(CLICHE);
+    if (cl) issues.push("AI 티 나는 상투어 '" + cl[0] + "' → 구체적인 숫자·상황으로 바꾸기");
     if (has) {
       var sent = all.split(/[.!?\n。]/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 4; });
       var avg = sent.length ? sent.reduce(function (a, x) { return a + x.length; }, 0) / sent.length : 0;
@@ -152,16 +155,97 @@
         "<div><b>④ 안심하세요 (폼 근처)</b><ul>" + k.safe.slice(0, 3).map(function (x) { return "<li><small>" + esc(x[0]) + "</small> " + esc(x[1]) + "</li>"; }).join("") + "</ul></div>" +
       "</div>" +
       '<p class="note">⏰ \'왜 지금\'은 광고주 조건에 실제로 있는 기한·수량·혜택만 쓰세요. 없는 마감을 만들면 허위·과장 광고가 되고 승인율도 떨어집니다. 안심 문구 중 연락 횟수·비밀 보장은 광고주 정책과 같은지 확인 후 쓰세요.</p>' +
-      '<div class="row"><button class="btn ghost sm" type="button" id="lpCopy">문구 세트 복사</button><button class="btn ghost sm" type="button" data-view="landing">3단계 랜딩 내용 고치기</button></div>';
+      '<div class="row"><button class="btn ghost sm" type="button" id="lpCopy">문구 세트 복사</button><button class="btn ghost sm" type="button" data-view="landing">3단계 랜딩 내용 고치기</button><button class="btn blue sm" type="button" id="lpAi">AI 최적 랜딩전환</button></div>' +
+      '<div class="stack" id="lpOpt"></div>';
     $("lpCopy").addEventListener("click", function () { L.copyText(setText(k), "랜딩 문구 세트를 복사했습니다"); });
+    $("lpAi").addEventListener("click", aiOptimize);
+    renderOpt();
   }
+  /* ───── AI 최적 랜딩전환: 5원칙에 맞춘 랜딩 상단 문구를 자동으로 만들고, 고쳐 쓰고, 브릿지에 적용 ───── */
+  function optKey() { var w = L.flow && L.flow.work ? L.flow.work() : null; return (w && w.name) || "기본"; }
+  function getOpt() { var o = L.store.get("lpopt", {}) || {}; return o[optKey()] || null; }
+  function setOpt(v) { var o = Object.assign({}, L.store.get("lpopt", {}) || {}); if (v) o[optKey()] = v; else delete o[optKey()]; L.store.set("lpopt", o); }
+  function lines(x) { return String(x || "").split("\n").map(function (v) { return v.replace(/^[✔•⏰🔒\-\s]+/, "").trim(); }).filter(Boolean); }
+  function optText(o) { return [o.hero, o.heroSub].concat(o.targets || [], o.whyThis || [], o.whyNow || [], o.safe || [], [o.cta]).filter(Boolean).join("\n"); }
+  function fromKit(k) {
+    return { hero: k.hero, heroSub: k.heroSub, targets: k.targets.slice(0, 3), whyThis: k.whyThis.filter(function (x) { return !/보여 주세요|다른 점/.test(x); }).slice(0, 2),
+      whyNow: k.whyNow.slice(0, 1), safe: k.safe.slice(0, 3).map(function (x) { return x[1].replace(/\s*\((개인정보 처리방침 링크|광고주 확인 후 사용)\)/g, ""); }), cta: "1분 무료로 확인하기", src: "기본" };
+  }
+  function renderOpt() {
+    var box = $("lpOpt"); if (!box) return;
+    var o = getOpt();
+    if (!o) { box.innerHTML = ""; return; }
+    var I = currentInputs(), before = audit(I.ctx, I.title, I.sub, I.page).score, after = audit(I.ctx, I.title, I.sub, optText(o) + "\n" + I.page).score;
+    var f = function (k, label, val, rows) { return '<label class="f full">' + label + '<textarea data-lpo="' + k + '" rows="' + rows + '">' + esc(val) + "</textarea></label>"; };
+    box.innerHTML = '<div class="row between"><h4>최적화된 랜딩 상단 문구 <small class="muted">' + esc(o.src || "") + " · 직접 고쳐 쓸 수 있음</small></h4>" +
+      '<span class="pill ' + (after >= 80 ? "good" : "warn") + '">적용 시 ' + after + "점 (지금 " + before + "점)</span></div>" +
+      '<div class="inputs">' +
+        f("hero", "① 큰 제목 (광고 제목과 같은 말)", o.hero, 2) + f("heroSub", "소제목", o.heroSub, 2) +
+        f("targets", "② 대상 체크 (한 줄에 하나)", (o.targets || []).join("\n"), 3) +
+        f("whyThis", "③ 왜 이것 · 혜택 (한 줄에 하나, 숫자 1개 이상)", (o.whyThis || []).join("\n"), 2) +
+        f("whyNow", "③ 왜 지금 (실제 조건에 있는 것만)", (o.whyNow || []).join("\n"), 2) +
+        f("safe", "④ 안심 문구 (폼 근처, 한 줄에 하나)", (o.safe || []).join("\n"), 3) +
+        f("cta", "버튼 문구", o.cta || "", 1) +
+      "</div>" +
+      '<div class="row"><button class="btn blue sm" type="button" id="lpApply">브릿지 페이지에 적용</button><button class="btn ghost sm" type="button" id="lpOptCopy">최적화 문구 복사</button><button class="btn ghost sm danger" type="button" id="lpOptDel">최적화안 지우기</button></div>';
+  }
+  function aiOptimize() {
+    var I = currentInputs(), k = kit(I.ctx, I.title, I.sub), a = audit(I.ctx, I.title, I.sub, I.page), S = L.settings(), b = $("lpAi");
+    var base = fromKit(k);
+    if (!L.aiReady() || S.provider === "local") {
+      setOpt(Object.assign(base, { src: "규칙 기반 자동 최적화 (AI를 켜면 더 자연스럽게 다듬어 드립니다)" })); renderOpt(); L.toast("5원칙에 맞춘 문구를 채웠습니다 · 고쳐 쓴 뒤 브릿지에 적용하세요"); return;
+    }
+    b.disabled = true; b.textContent = "AI가 최적화 중…";
+    var cat = L.catById(I.ctx.cat);
+    var prompt = [
+      "너는 한국 CPA(DB) 랜딩 페이지 전환율 전문가다. 아래 광고와 랜딩 내용을 보고, 랜딩(또는 브릿지) 맨 위에 넣을 문구를 '랜딩 전환 5원칙'에 맞게 다시 써라.",
+      "5원칙: ① 광고 제목과 같은 메시지로 시작 ② '나도 해당되나?'를 바로 풀어 주는 대상 체크 ③ 왜 이 상품 + 왜 지금(랜딩·조건에 실제로 있는 기한·혜택만, 없으면 '확인만 해도 손해 없음' 같은 사실만) ④ 불안 해소(연락 횟수·강요 없음·개인정보) ⑤ 대충 봐도 꽂히게 짧게(한 줄 30자 이내).",
+      "실제 한국 사람이 쓴 말투로. '놓치지 마세요·특별한·최고의·완벽한·혁신·지금 바로' 같은 상투어, 느낌표·이모지, 과장·단정 표현 금지." + (cat ? " 업종 주의: " + cat.avoid : ""),
+      "[광고 제목] " + (I.title || "-") + " / [소제목] " + (I.sub || "-"),
+      "[업종] " + (cat ? cat.name + " · 대상 " + cat.target : "미정"),
+      "[현재 랜딩 내용] " + (String(I.page || "").slice(0, 900) || "(없음)"),
+      "[현재 점검 결과] " + a.items.map(function (x) { return x.no + "." + x.k + "=" + x.st; }).join(", "),
+      'JSON 한 덩어리만 출력: {"hero":"","heroSub":"","targets":["",""],"whyThis":[""],"whyNow":[""],"safe":["","",""],"cta":""}'
+    ].join("\n");
+    var done = false;
+    window.LabAI.run({ provider: S.provider, settings: Object.assign({}, S, { web: false }), prompt: prompt, onText: function () {} }).then(function (t) {
+      var m = String(t).match(/\{[\s\S]*\}/), j = null; try { j = JSON.parse(m ? m[0] : ""); } catch (e) {}
+      if (!j || !j.hero) throw new Error("AI 응답을 읽지 못했습니다");
+      var arr = function (x, d) { return (Array.isArray(x) ? x : x ? [x] : d || []).map(String).filter(Boolean).slice(0, 4); };
+      setOpt({ hero: String(j.hero), heroSub: String(j.heroSub || base.heroSub), targets: arr(j.targets, base.targets), whyThis: arr(j.whyThis, base.whyThis), whyNow: arr(j.whyNow, base.whyNow), safe: arr(j.safe, base.safe), cta: String(j.cta || base.cta), src: "AI 최적화 (" + (L.provLabel[S.provider] || S.provider) + ")" });
+      done = true; L.toast("AI가 5원칙에 맞게 다시 썼습니다 · 확인 후 브릿지에 적용하세요");
+    }).catch(function (e) {
+      setOpt(Object.assign(base, { src: "규칙 기반 자동 최적화 (AI 실패: " + String((e && e.message) || "").split("\n")[0].slice(0, 60) + ")" }));
+      L.toast("AI 대신 규칙 기반으로 채웠습니다");
+    }).then(function () { renderOpt(); if ($("lpAi")) { $("lpAi").disabled = false; $("lpAi").textContent = "AI 최적 랜딩전환"; } });
+  }
+
   var t = null;
   function soon() { clearTimeout(t); t = setTimeout(render, 120); }
   function init() {
     document.addEventListener("input", function (e) { if (e.target && (e.target.id === "mkTitle" || e.target.id === "mkSub")) soon(); });
     document.addEventListener("change", function (e) { if (e.target && (e.target.name === "mkT" || e.target.name === "mkS" || /^st/.test(e.target.id || ""))) soon(); });
     L.on("work", soon);
+    document.addEventListener("input", function (e) {
+      var k = e.target && e.target.dataset && e.target.dataset.lpo; if (!k) return;
+      var o = getOpt(); if (!o) return;
+      o[k] = /^(targets|whyThis|whyNow|safe)$/.test(k) ? lines(e.target.value) : e.target.value.trim();
+      setOpt(o);
+    });
+    // 칸을 벗어날 때 편집기 전체를 다시 그리면 바로 누른 버튼이 사라지므로 점수만 갱신
+    document.addEventListener("change", function (e) {
+      if (!(e.target && e.target.dataset && e.target.dataset.lpo)) return;
+      var o = getOpt(), pill = $("lpOpt") && $("lpOpt").querySelector(".pill"); if (!o || !pill) return;
+      var I = currentInputs(), before = audit(I.ctx, I.title, I.sub, I.page).score, after = audit(I.ctx, I.title, I.sub, optText(o) + "\n" + I.page).score;
+      pill.textContent = "적용 시 " + after + "점 (지금 " + before + "점)"; pill.className = "pill " + (after >= 80 ? "good" : "warn");
+    });
+    document.addEventListener("click", function (e) {
+      var id = e.target && e.target.id;
+      if (id === "lpApply") { var o = getOpt(); if (!o) return; o.apply = true; setOpt(o); L.emit("lpopt"); L.toast("브릿지 페이지에 적용했습니다 · 아래 '미리보기'로 확인하세요"); if ($("mkBridge")) $("mkBridge").scrollIntoView({ behavior: "smooth", block: "start" }); }
+      else if (id === "lpOptCopy") { var o2 = getOpt(); if (o2) L.copyText(setText({ hero: o2.hero, heroSub: o2.heroSub, targets: o2.targets || [], whyThis: o2.whyThis || [], whyNow: o2.whyNow || [], safe: (o2.safe || []).map(function (x) { return ["", x]; }) }), "최적화 문구를 복사했습니다"); }
+      else if (id === "lpOptDel") { setOpt(null); L.emit("lpopt"); renderOpt(); }
+    });
   }
-  L.lpfit = { kit: kit, audit: audit, render: render, tokens: tokens, NOW: NOW, SAFE: SAFE };
+  L.lpfit = { kit: kit, audit: audit, render: render, tokens: tokens, NOW: NOW, SAFE: SAFE, opt: getOpt, optimize: aiOptimize };
   (L.extraInits = L.extraInits || []).push(init);
 })();

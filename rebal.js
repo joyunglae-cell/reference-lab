@@ -16,7 +16,7 @@
     var box = $("rbBox"); if (!box || !R) return;
     var r = current();
     var cnt = {}; r.rows.forEach(function (x) { cnt[x.v] = (cnt[x.v] || 0) + 1; });
-    var chips = ["stop", "cut", "swap", "up", "keep", "learn", "nodata"].filter(function (k) { return cnt[k]; })
+    var chips = ["stop", "back", "cut", "swap", "keep", "expand", "up", "hold", "learn", "nodata"].filter(function (k) { return cnt[k]; })
       .map(function (k) { return '<span class="tag">' + r.VERDICT[k][0] + " " + r.VERDICT[k][1] + " " + cnt[k] + "</span>"; }).join(" ");
     box.innerHTML =
       '<div class="row between"><h3 class="sub">일일 보고서 · 리밸런싱 <small class="muted">운영 ' + r.live + "/" + r.slots + "칸 · 최근 3일·14일 기준</small></h3>" +
@@ -24,11 +24,15 @@
       (chips ? '<div class="row">' + chips + "</div>" : "") +
       (r.rows.length ? '<div class="tablewrap"><table class="data rbtbl"><thead><tr><th>판정</th><th>캠페인</th><th class="n">3일 광고비</th><th class="n">DB</th><th class="n">DB당</th><th class="n">승인율</th><th>이유 · 할 일</th><th></th></tr></thead><tbody>' +
         r.rows.map(function (x) {
-          var cls = { stop: "bad", cut: "bad", swap: "warn", up: "good", keep: "none", learn: "none", nodata: "none" }[x.v];
+          var cls = { stop: "bad", back: "bad", cut: "bad", swap: "warn", keep: "warn", up: "good", expand: "good", hold: "good", learn: "none", nodata: "none" }[x.v];
           return '<tr><td><span class="pill ' + cls + '">' + x.V[0] + " " + esc(x.V[1]) + "</span></td><td><b>" + esc(x.o.name) + '</b><br><small class="muted">' + esc(L.chName[x.o.ch] || x.o.ch || "") + (x.age >= 0 ? " · " + x.age + "일차" : "") + "</small></td>" +
             '<td class="n">' + won(x.a3.cost) + '</td><td class="n">' + x.a3.leads + '</td><td class="n">' + (x.a3.leads ? won(x.a3.cpl) : "—") + '</td><td class="n">' + (isFinite(x.ar) ? Math.round(x.ar * 100) + "%" : "—") + "</td>" +
-            "<td>" + esc(x.why.join(" / ")) + (x.v !== "keep" && x.v !== "learn" ? '<br><small>→ ' + esc(x.V[2]) + "</small>" : "") + "</td>" +
-            "<td>" + (x.v === "stop" ? '<button class="btn ghost sm" type="button" data-rbstop="' + esc(x.o.id) + '">종료 처리</button>' : '<button class="btn ghost sm" type="button" data-ckgo="' + esc(x.o.id) + '">점검</button>') + "</td></tr>";
+            "<td>" + esc(x.why.join(" / ")) + (x.v !== "learn" && x.v !== "nodata" ? '<br><small>→ ' + esc(x.V[2]) + "</small>" : "") + "</td>" +
+            "<td>" + (x.v === "stop" ? '<button class="btn ghost sm" type="button" data-rbstop="' + esc(x.o.id) + '">종료 처리</button>'
+              : x.v === "up" || x.v === "expand" ? '<button class="btn ghost sm" type="button" data-rbmark="scaled" data-id="' + esc(x.o.id) + '">증액 완료</button>'
+              : x.v === "swap" || x.v === "keep" ? '<button class="btn ghost sm" type="button" data-rbmark="fixed" data-id="' + esc(x.o.id) + '">수정 완료</button>'
+              : x.v === "back" ? '<button class="btn ghost sm" type="button" data-rbmark="back" data-id="' + esc(x.o.id) + '">원복 완료</button>'
+              : '<button class="btn ghost sm" type="button" data-ckgo="' + esc(x.o.id) + '">점검</button>') + "</td></tr>";
         }).join("") + "</tbody></table></div>"
         : '<p class="empty">게시한 캠페인이 없습니다. 5단계 캠페인 운영에서 게시일을 저장하면 매일 판정합니다.</p>') +
       (r.free > 0 ? '<h4>빈자리 ' + r.free + "칸 채우기 (한계 DB당 광고비가 큰 후보 순)</h4>" +
@@ -80,6 +84,19 @@
     var list = (L.store.get("ops", []) || []).map(function (o) { if (o.id !== id) return o; var c = JSON.parse(JSON.stringify(o)); c.stopped = L.dash.ymd(L.dash.today()); c.updated = Date.now(); return c; });
     L.store.set("ops", list); L.emit("ops"); renderReport(); L.toast("종료 처리했습니다. 빈자리에 후보를 넣으세요");
   }
+  /* 증액·수정·원복을 했다고 기록 → 다음 판정에서 '3일 관찰'로 이어짐 */
+  function mark(id, kind) {
+    var t = L.dash.ymd(L.dash.today());
+    var list = (L.store.get("ops", []) || []).map(function (o) {
+      if (o.id !== id) return o; var c = JSON.parse(JSON.stringify(o));
+      if (kind === "scaled") { c.scaledAt = t; c.scaleSteps = (c.scaleSteps || 0) + 1; }
+      else if (kind === "fixed") c.fixedAt = t;
+      else if (kind === "back") { c.scaledAt = ""; c.fixedAt = t; }
+      c.log = (c.log || []).concat([[t, kind]]).slice(-30); c.updated = Date.now(); return c;
+    });
+    L.store.set("ops", list); L.emit("ops"); renderReport();
+    L.toast({ scaled: "증액을 기록했습니다 · 3일 동안 손대지 마세요", fixed: "수정을 기록했습니다 · 3일 뒤 다시 판정합니다", back: "원복을 기록했습니다 · 3일 관찰합니다" }[kind]);
+  }
   function startPick(id) {
     var pool = [].concat(L.store.get("picks", []) || [], L.store.get("merchants", []) || []);
     var m = pool.filter(function (x) { return (x.id || x.name) === id; })[0];
@@ -89,7 +106,8 @@
     if (!R) return;
     document.addEventListener("click", function (e) {
       var s = e.target.closest && e.target.closest("[data-rbstop]"); if (s) { stopCamp(s.dataset.rbstop); return; }
-      var p = e.target.closest && e.target.closest("[data-rbstart]"); if (p) startPick(p.dataset.rbstart);
+      var p = e.target.closest && e.target.closest("[data-rbstart]"); if (p) { startPick(p.dataset.rbstart); return; }
+      var mk = e.target.closest && e.target.closest("[data-rbmark]"); if (mk) mark(mk.dataset.id, mk.dataset.rbmark);
     });
     var prev = L.onShow.dashboard; L.onShow.dashboard = function () { if (prev) prev(); renderReport(); };
     L.on("ops", function () { if ($("dashboard") && !$("dashboard").hidden) renderReport(); });

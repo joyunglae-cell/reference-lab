@@ -861,3 +861,14 @@ tr.goodrow b { color: var(--good, #15803d); }
 #rbBox, #taxBox, #grabBox { min-width: 0; }
 .err, #mkMsg { white-space: pre-line; }
 .filebtn { cursor: pointer; }
+.brmodal { position: fixed; inset: 0; z-index: 100; background: rgba(10,12,16,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.brbox { background: var(--card, #fff); border-radius: 18px; padding: 14px; width: min(440px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 10px; }
+.brphone { border: 8px solid #1b1d22; border-radius: 28px; overflow: hidden; height: min(760px, calc(100vh - 120px)); background: #f4f5f7; }
+.brphone iframe { width: 100%; height: 100%; border: 0; display: block; }
+.pglist { margin: 0; padding-left: 0; list-style: none; counter-reset: pg; display: grid; gap: 6px; }
+.pglist li { counter-increment: pg; }
+.pglist label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 10px; cursor: pointer; line-height: 1.5; font-size: 14px; }
+.pglist label::before { content: counter(pg); min-width: 20px; height: 20px; border-radius: 50%; background: var(--soft, rgba(127,127,127,.12)); font-size: 12px; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
+.pglist input:checked + span { color: var(--muted); text-decoration: line-through; }
+.pastehint { margin: 0; }
+#mkImg .row { row-gap: 8px; }

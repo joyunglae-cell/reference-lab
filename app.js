@@ -64,7 +64,7 @@
 
   /* ───────── 설정 ───────── */
   var DEFAULTS = {
-    theme: "system", provider: "local", chosen: false,
+    theme: "system", provider: "auto", chosen: false, imgEngine: "auto",
     claudeKey: "", claudeModel: "claude-opus-5", geminiKey: "", geminiModel: "gemini-3.5-flash",
     web: true, marginMin: 30, marginMax: 40, vat: true, wht: true, netUrls: {}, goalProfit: 3000000, ghToken: "", gistId: "",
     taxMode: "person", aiLimit: 0, tgToken: "", tgChat: "", tgAuto: false, tgLast: "",
@@ -641,11 +641,12 @@
 
   /* ───────── 설정 화면 ───────── */
   var builtinReady = false;
-  var provLabel = { local: "AI 꺼짐 (기본 분석)", builtin: "Claude (claude.ai 내장)", claude: "Claude API", gemini: "Gemini API" };
+  var provLabel = { auto: "자동 (무료 우선)", local: "AI 꺼짐 (기본 분석)", builtin: "Claude (claude.ai 내장)", claude: "Claude API", gemini: "Gemini API" };
   function aiReady() {
     if (S.provider === "claude") return !!S.claudeKey;
     if (S.provider === "gemini") return !!S.geminiKey;
     if (S.provider === "builtin") return builtinReady;
+    if (S.provider === "auto") return builtinReady || !!S.geminiKey || !!S.claudeKey;
     return false;
   }
   function renderAiState() {
@@ -699,7 +700,7 @@
     document.querySelectorAll('input[name="prov"]').forEach(function (r) { r.checked = r.value === S.provider; });
     $("engBuiltin").classList.toggle("dim", !builtinReady);
     $("sClaudeKey").value = S.claudeKey; $("sClaudeModel").value = S.claudeModel;
-    $("sGeminiKey").value = S.geminiKey; $("sGeminiModel").value = S.geminiModel; $("sImgModel").value = S.imgModel || ""; $("sYtKey").value = S.ytKey || "";
+    $("sGeminiKey").value = S.geminiKey; $("sImgEngine").value = S.imgEngine || "auto"; $("sGeminiModel").value = S.geminiModel; $("sImgModel").value = S.imgModel || ""; $("sYtKey").value = S.ytKey || "";
     $("sWeb").checked = S.web !== false;
   }
   function initSettings() {
@@ -719,6 +720,7 @@
     }
     bindNum("sMin", "marginMin", 0, 90); bindNum("sMax", "marginMax", 0, 90);
     $("sGoal").addEventListener("change", function () { S.goalProfit = Math.max(0, parseFloat($("sGoal").value) || 0); saveSettings(); });
+    $("sImgEngine").addEventListener("change", function () { S.imgEngine = $("sImgEngine").value; saveSettings(); });
     $("sGoalRev").addEventListener("change", function () { S.goalRevenue = Math.max(0, parseFloat($("sGoalRev").value) || 0); saveSettings(); });
     [["sSlots", "slots"], ["sFixed", "fixedCost"], ["sTaxDeps", "taxDeps"], ["sTaxExtra", "taxExtra"]].forEach(function (p) {
       $(p[0]).addEventListener("change", function () { S[p[1]] = Math.max(0, parseFloat($(p[0]).value) || 0); if (p[1] === "slots" && !S.slots) S.slots = 8; saveSettings(); });
@@ -896,7 +898,7 @@
     window.LabAI.builtin().then(function (s) {
       builtinReady = !!s;
       // claude.ai 안에서 처음 열었고 엔진을 고른 적이 없으면 내장 Claude를 기본으로
-      if (builtinReady && !S.chosen && S.provider === "local") { S.provider = "builtin"; store.set("settings", S); }
+      if (!S.chosen && S.provider === "local") { S.provider = "auto"; store.set("settings", S); }
       renderSettings(); renderAiState();
     });
     onShow.settings = renderSettings;

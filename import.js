@@ -10,12 +10,14 @@
 
   var FIELDS = [
     ["date", "날짜"], ["camp", "캠페인"], ["leads", "DB 신청"], ["appr", "승인(확정)"], ["pend", "확정 대기"],
-    ["rev", "수익(정산)"], ["spend", "광고비(지출)"]
+    ["rev", "수익(정산)"], ["spend", "광고비(지출)"], ["impr", "노출"], ["clicks", "클릭"]
   ];
   /* 필드마다 우선순위 패턴을 차례로 적용해 가장 그럴듯한 열 하나를 고릅니다 */
   var PRIORITY = [
     ["date", [/(날짜|일자|date|day|보고\s?시작|reporting\s?starts)/i, /(기간|일시)/i]],
     ["spend", [/(광고비|지출|amount\s?spent|spend|비용\s?\(|cost)/i, /(비용|소진)/i]],
+    ["impr", [/(노출|impressions?)/i]],
+    ["clicks", [/(링크\s?클릭|link\s?clicks|클릭\s?수|clicks?)/i, /(클릭)/i]],
     ["pend", [/(대기|미확정|보류|심사|pending)/i]],
     ["appr", [/(승인|확정|approved|confirm)/i, /(유효|인정|valid)/i]],
     ["leads", [/(db|디비)/i, /(접수|신청|lead|유입|참여|전환|결과|results)/i]],
@@ -111,7 +113,7 @@
   /* ── 화면 ── */
   function mode() { return $("impMode").value; }
   function renderMap() {
-    var want = mode() === "spend" ? ["date", "camp", "spend", "leads"] : ["date", "camp", "leads", "appr", "pend", "rev", "spend"];
+    var want = mode() === "spend" ? ["date", "camp", "spend", "impr", "clicks", "leads"] : ["date", "camp", "leads", "appr", "pend", "rev", "spend"];
     $("impMap").innerHTML = FIELDS.filter(function (f) { return want.indexOf(f[0]) >= 0; }).map(function (f) {
       return '<label class="f">' + esc(f[1]) + '<select data-field="' + f[0] + '"><option value="">없음</option>' +
         header.map(function (h, i) { return '<option value="' + i + '"' + (map[f[0]] === i ? " selected" : "") + ">" + esc(h || "열 " + (i + 1)) + "</option>"; }).join("") + "</select></label>";
@@ -121,7 +123,8 @@
     var payout = num($("impPayout").value), net = $("impNet").value, ch = $("impCh").value, today = L.dash.ymd(L.dash.today()), sp = mode() === "spend";
     return rows.map(function (r) {
       var get = function (k) { return map[k] == null ? "" : r[map[k]]; };
-      if (sp) return { date: map.date != null ? toDate(get("date")) : today, camp: String(get("camp") || "").trim(), net: net, ch: ch, spend: num(get("spend")), leads: map.leads != null ? num(get("leads")) : null };
+      if (sp) return { date: map.date != null ? toDate(get("date")) : today, camp: String(get("camp") || "").trim(), net: net, ch: ch, spend: num(get("spend")), leads: map.leads != null ? num(get("leads")) : null,
+        impr: map.impr != null ? num(get("impr")) : 0, clicks: map.clicks != null ? num(get("clicks")) : 0 };
       var appr = num(get("appr")), leads = map.leads == null ? appr : num(get("leads"));
       var rev = map.rev != null ? num(get("rev")) : appr * payout;
       return { date: map.date != null ? toDate(get("date")) : today, camp: String(get("camp") || "").trim(), net: net, ch: ch,
@@ -165,12 +168,13 @@
       if (k in idx) {
         var e = entries[idx[k]];
         entries[idx[k]] = sp
-          ? Object.assign({}, e, { spend: x.spend })
+          ? Object.assign({}, e, { spend: x.spend, impr: x.impr || e.impr || 0, clicks: x.clicks || e.clicks || 0, adLeads: x.leads != null ? x.leads : e.adLeads })
           : Object.assign({}, e, { leads: x.leads, appr: x.appr, pend: x.pend, rev: x.rev, spend: x.spend != null ? x.spend : e.spend });
         updated++;
       } else {
         entries.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: x.date, net: x.net, camp: x.camp, ch: x.ch,
-          spend: x.spend || 0, rev: x.rev || 0, leads: sp ? 0 : x.leads, appr: x.appr || 0, pend: x.pend || 0, payout: payout || undefined });
+          spend: x.spend || 0, rev: x.rev || 0, leads: sp ? 0 : x.leads, appr: x.appr || 0, pend: x.pend || 0, payout: payout || undefined,
+          impr: sp ? x.impr || 0 : 0, clicks: sp ? x.clicks || 0 : 0, adLeads: sp && x.leads != null ? x.leads : undefined });
         idx[k] = entries.length - 1; added++;
       }
     });

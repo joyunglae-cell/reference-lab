@@ -289,7 +289,9 @@ window.LabAI = (function () {
         image_rejected: "이미지를 받지 못했습니다. JPG·PNG로 다시 올려 주세요.",
         refused: "Claude가 이 요청을 거절했습니다. 입력 내용을 바꿔 다시 시도하세요."
       };
-      throw new Error(copy[e && e.code] || "내장 Claude 호출이 실패했습니다. 다시 시도하세요.");
+      var be = new Error(copy[e && e.code] || "내장 Claude 호출이 실패했습니다. 다시 시도하세요.");
+      be.code = e && e.code === "rate_limited" ? "quota" : (e && e.code) || "builtin";
+      throw be;
     }
   }
 
@@ -303,6 +305,26 @@ window.LabAI = (function () {
     o.images = o.images || [];
     var lim = +(o.settings && o.settings.aiLimit) || 0, u = usage();
     if (o.provider !== "local" && lim > 0 && u.calls >= lim) throw new Error("이번 달 AI 호출 한도(" + lim + "회)에 도달했습니다. 설정에서 한도를 늘릴 수 있습니다.");
+    // 자동: 추가 결제 없이 쓸 수 있는 순서대로 시도 (claude.ai 내장 Claude → Gemini 무료 등급 → Claude API)
+    if (o.provider === "auto") {
+      var s0 = o.settings || {}, order = [], errs = [];
+      if (await builtin()) order.push("builtin");
+      if (s0.geminiKey) order.push("gemini");
+      if (s0.claudeKey) order.push("claude");
+      if (!order.length) throw new Error("쓸 수 있는 AI가 없습니다. claude.ai 앱에서 이 페이지를 열거나(내장 Claude, 키 불필요) 설정에서 Gemini 키(무료)를 넣으세요. 그동안은 규칙 기반 기본 분석 결과를 쓰면 됩니다.");
+      for (var oi = 0; oi < order.length; oi++) {
+        try {
+          var first = oi === 0, name = order[oi], on0 = o.onText;
+          var sub = Object.assign({}, o, { provider: name, onText: function (t) { on0((first ? "" : "> ℹ️ 앞 엔진 한도로 " + ({ builtin: "Claude(내장)", gemini: "Gemini", claude: "Claude API" })[name] + "로 분석했습니다.\n\n") + t); } });
+          var out = await run(sub);
+          return out;
+        } catch (e) {
+          if (e && e.code === "cancelled") throw e;
+          errs.push(e && e.message ? e.message.split("\n")[0] : String(e));
+        }
+      }
+      throw new Error("모든 AI 엔진이 지금 한도에 걸렸습니다.\n" + errs.map(function (m, i) { return "· " + order[i] + ": " + m; }).join("\n") + "\n잠시 뒤 다시 시도하세요. 규칙 기반 기본 분석은 계속 쓸 수 있습니다.");
+    }
     var p;
     if (o.provider === "claude") p = runClaude(o);
     else if (o.provider === "gemini") p = runGemini(o);
@@ -383,6 +405,46 @@ window.LabAI = (function () {
     return out;
   }
 
+  /* ───── 무료 이미지 엔진(키·결제 불필요) ─────
+     Pollinations(공개 무료 이미지 생성, Flux 계열 모델). 나노바나나는 아니지만 결제 없이 앱 안에서 바로 만듭니다. */
+  var FREE_SIZE = { "9:16": [768, 1365], "4:5": [896, 1120], "1:1": [1024, 1024], "16:9": [1365, 768], "21:9": [1536, 658] };
+  async function freeImage(o) {
+    var sz = FREE_SIZE[o.aspect] || FREE_SIZE["1:1"], seed = Math.floor(Math.random() * 1e6);
+    var prompt = String(o.prompt || "").replace(/\s+/g, " ").slice(0, 900);
+    var url = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=" + sz[0] + "&height=" + sz[1] + "&seed=" + seed + "&nologo=true&model=flux";
+    var res;
+    try { res = await fetch(url, { signal: o.signal }); }
+    catch (e) {
+      if (o.signal && o.signal.aborted) throw { code: "cancelled" };
+      // fetch가 막히면 이미지로 직접 불러와 캔버스로 옮김
+      var viaImg = await new Promise(function (ok) {
+        var im = new Image(); im.crossOrigin = "anonymous";
+        var t = setTimeout(function () { ok(null); }, 60000);
+        im.onload = function () { clearTimeout(t); try { var c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext("2d").drawImage(im, 0, 0); ok(c.toDataURL("image/jpeg", 0.92)); } catch (x) { ok(null); } };
+        im.onerror = function () { clearTimeout(t); ok(null); };
+        im.src = url;
+      });
+      if (viaImg) return [viaImg];
+      throw new Error("무료 이미지 엔진에 연결하지 못했습니다. 잠시 뒤 다시 누르거나 'Ultra 나노바나나로 만들기'를 쓰세요. (claude.ai 미리보기 안에서는 외부 연결이 막혀 있어 내 사이트 주소·PC 파일 버전에서 쓰세요)");
+    }
+    if (!res.ok) throw new Error("무료 이미지 엔진이 지금 바쁩니다(HTTP " + res.status + "). 잠시 뒤 다시 누르세요.");
+    var blob = await res.blob();
+    if (!/^image\//.test(blob.type || "image/")) throw new Error("무료 이미지 엔진이 이미지를 보내지 않았습니다.");
+    return await new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok([r.result]); }; r.onerror = no; r.readAsDataURL(blob); });
+  }
+  /* 엔진 선택: auto = Gemini 나노바나나(가능하면) → 막히면 무료 엔진 */
+  async function imageAuto(o) {
+    var s = o.settings || {}, eng = s.imgEngine || "auto";
+    if (eng === "free" || (eng === "auto" && !s.geminiKey)) { var f = await freeImage(o); o.used = "free"; return f; }
+    try { var g = await image(o); o.used = "gemini"; return g; }
+    catch (e) {
+      if (eng === "auto" && e && e.code !== "cancelled" && (e.code === "quota" || /한도|quota|결제/i.test(e.message || ""))) {
+        var f2 = await freeImage(o); o.used = "free"; o.note = "나노바나나 한도로 무료 엔진으로 만들었습니다"; return f2;
+      }
+      throw e;
+    }
+  }
+
   /* ───── 안전한 간이 마크다운 렌더러 ───── */
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -425,5 +487,5 @@ window.LabAI = (function () {
     return out.join("");
   }
 
-  return { run: run, image: image, builtin: builtin, md: md, isYouTube: isYouTube, usage: usage, latestModels: latestModels, pickBest: pickBest, GEM_TEXT: GEM_TEXT, GEM_IMG: GEM_IMG };
+  return { run: run, image: image, imageAuto: imageAuto, freeImage: freeImage, builtin: builtin, md: md, isYouTube: isYouTube, usage: usage, latestModels: latestModels, pickBest: pickBest, GEM_TEXT: GEM_TEXT, GEM_IMG: GEM_IMG };
 })();

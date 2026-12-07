@@ -287,6 +287,7 @@
 
   function v(x, k, dflt) { return x && x[k] != null && x[k] !== "" ? x[k] : dflt; }
   function stage1Form(o) {
+    var tg = o.tgt || {};
     var s1 = (o.stages && o.stages.s1 && o.stages.s1.inputs) || {}, cat = L.catById(o.cat), spec = R.spec[o.ch] || {};
     var ratios = ["9:16", "4:5", "1:1", "16:9", "비즈보드", "기타"];
     var opt = function (list, val) { return list.map(function (x) { var k = Array.isArray(x) ? x[0] : x, l = Array.isArray(x) ? x[1] : x; return '<option value="' + esc(k) + '"' + (String(val) === String(k) ? " selected" : "") + ">" + esc(l) + "</option>"; }).join(""); };
@@ -301,13 +302,13 @@
         '<label class="f full">본문 · 자막 · 설명 문구<textarea id="s1body" rows="3">' + esc(v(s1, "body", "")) + "</textarea></label>" +
         '<label class="f">CTA 버튼 · 문구<input type="text" id="s1cta" value="' + esc(v(s1, "cta", "")) + '" placeholder="무료로 확인하기"></label>' +
         '<label class="f">일예산 (원)<input type="number" id="s1budget" min="0" step="1000" value="' + esc(v(s1, "budget", "")) + '"></label>' +
-        '<label class="f">타깃 연령 (시작)<input type="number" id="s1ageMin" min="13" max="80" value="' + esc(v(s1, "ageMin", o.ageMin || "")) + '"></label>' +
-        '<label class="f">타깃 연령 (끝)<input type="number" id="s1ageMax" min="13" max="80" value="' + esc(v(s1, "ageMax", o.ageMax || "")) + '"></label>' +
-        '<label class="f">성별<select id="s1gender">' + opt([["all", "전체"], ["f", "여성"], ["m", "남성"]], v(s1, "gender", "all")) + "</select></label>" +
-        '<label class="f">타깃 방식<select id="s1tmode">' + opt([["broad", "광범위(연령·성별만)"], ["interest", "관심사"], ["lookalike", "유사 타깃"], ["retarget", "리타깃"], ["keyword", "키워드(검색)"], ["region", "지역 중심"]], v(s1, "tmode", spec.text ? "keyword" : "broad")) + "</select></label>" +
-        '<label class="f">지역<input type="text" id="s1region" value="' + esc(v(s1, "region", "")) + '" placeholder="전국 / 서울 강서구 반경 3km"></label>' +
+        '<label class="f">타깃 연령 (시작)<input type="number" id="s1ageMin" min="13" max="80" value="' + esc(v(s1, "ageMin", tg.ageMin || o.ageMin || "")) + '"></label>' +
+        '<label class="f">타깃 연령 (끝)<input type="number" id="s1ageMax" min="13" max="80" value="' + esc(v(s1, "ageMax", tg.ageMax || o.ageMax || "")) + '"></label>' +
+        '<label class="f">성별<select id="s1gender">' + opt([["all", "전체"], ["f", "여성"], ["m", "남성"]], v(s1, "gender", tg.gender || "all")) + "</select></label>" +
+        '<label class="f">타깃 방식<select id="s1tmode">' + opt([["broad", "광범위(연령·성별만)"], ["interest", "관심사"], ["lookalike", "유사 타깃"], ["retarget", "리타깃"], ["keyword", "키워드(검색)"], ["region", "지역 중심"]], v(s1, "tmode", tg.mode && !spec.text ? tg.mode : spec.text ? "keyword" : "broad")) + "</select></label>" +
+        '<label class="f">지역<input type="text" id="s1region" value="' + esc(v(s1, "region", tg.region || "")) + '" placeholder="전국 / 서울 강서구 반경 3km"></label>' +
         '<label class="f">입찰<select id="s1bid">' + opt([["auto", "자동(전환 최적화)"], ["cap", "비용 상한"], ["manual", "수동 CPC"]], v(s1, "bid", "auto")) + "</select></label>" +
-        '<label class="f full">관심사 · 키워드 (쉼표로)<input type="text" id="s1interest" value="' + esc(v(s1, "interest", "")) + '"></label>' +
+        '<label class="f full">관심사 · 키워드 (쉼표로)<input type="text" id="s1interest" value="' + esc(v(s1, "interest", tg.interest || "")) + '"></label>' +
         cb("s1track", "전환 추적(픽셀·태그) 설치 완료", v(s1, "track", false)) +
         cb("s1bridge", "브릿지 페이지 사용", v(s1, "bridge", false)) +
         cb("s1allowed", "네트워크 조건에서 이 채널 집행 허용 확인", v(s1, "allowed", false)) +
@@ -323,12 +324,31 @@
       '<div class="panel stack launchbox"><div class="row between"><div><h3 class="sub">게시 완료 표시</h3><p class="note">실제로 광고를 게시한 날을 저장하면 1차 점검(' + timing(o.ch)[0] + "일차)·재확인(" + timing(o.ch)[1] + '일차) 일정이 잡히고 매출 현황의 오늘 할 일에 알림이 뜹니다.</p></div></div>' +
       '<div class="row"><input type="date" id="s1launch" value="' + esc(o.launch || d().ymd(d().today())) + '" aria-label="게시일"><button class="btn blue sm" type="button" id="s1go">' + (o.launch ? "게시일 수정" : "게시 완료") + "</button></div></div>";
   }
+  /* 매출 현황 기록(정산·광고비 가져오기)에서 이 캠페인의 게시일 이후 누적 지표를 모음 → 점검 칸 자동 입력 */
+  function fromRecords(o) {
+    var nn = L.importer ? L.importer.normName : function (x) { return String(x || "").toLowerCase(); };
+    var a = nn(o.name), from = o.launch || "", days = {};
+    var mine = (L.store.get("entries", []) || []).filter(function (e) {
+      var b = nn(e.camp); if (!a || !b || (from && e.date < from)) return false;
+      return a === b || a.indexOf(b) >= 0 || b.indexOf(a) >= 0;
+    });
+    if (!mine.length) return null;
+    var r = { spend: 0, impr: 0, clicks: 0, leads: 0, adLeads: 0, appr: 0 };
+    mine.forEach(function (e) { days[e.date] = 1; r.spend += +e.spend || 0; r.impr += +e.impr || 0; r.clicks += +e.clicks || 0; r.leads += +e.leads || 0; r.adLeads += +e.adLeads || 0; r.appr += +e.appr || 0; });
+    var ds = Object.keys(days).sort();
+    return { spend: Math.round(r.spend), impr: r.impr || "", clicks: r.clicks || "", leads: r.leads || r.adLeads || "", appr: r.appr || "", days: ds.length, from: ds[0], to: ds[ds.length - 1] };
+  }
   function metricForm(o, n) {
     var s = (o.stages && o.stages["s" + n] && o.stages["s" + n].inputs) || {}, t = timing(o.ch);
+    var rec = fromRecords(o), auto = false;
+    if (rec && !s.spend) { s = Object.assign({}, s, { spend: rec.spend, impr: rec.impr, clicks: rec.clicks, leads: rec.leads, appr: rec.appr }); auto = true; }
     var rows = s.rows || [{}, {}, {}];
     var num = function (id, label, val, step) { return '<label class="f">' + label + '<input type="number" id="' + id + '" min="0" step="' + (step || 1) + '" value="' + esc(val == null ? "" : val) + '"></label>'; };
     return '<form class="panel stack" id="s' + n + 'Form"><h3 class="sub">' + (n === 2 ? "2단계 · 1차 점검" : "3단계 · 재확인") + ' <small class="muted">게시 후 ' + (n === 2 ? t[0] : t[1]) + "일차 · 게시일부터 누적 지표</small></h3>" +
       (!o.launch ? '<div class="notice"><b>아직 게시 전입니다.</b> 1단계에서 게시 완료를 누르면 점검일이 잡힙니다. 지표는 지금 넣어도 진단됩니다.</div>' : "") +
+      (rec ? '<div class="notice ' + (auto ? "good" : "") + '"><b>' + (auto ? "자동 입력했습니다." : "매출 현황 기록이 있습니다.") + "</b> " + esc(rec.from.slice(5)) + "~" + esc(rec.to.slice(5)) + " · " + rec.days + "일치 (광고비 " + won(rec.spend) + " · DB " + (rec.leads || 0) + " · 승인 " + (rec.appr || 0) + ") " +
+        '<button class="btn ghost sm" type="button" data-fillrec="' + n + '">기록에서 다시 채우기</button><br><small>노출·클릭은 매체 광고비 리포트를 \'광고비\'로 가져오면 함께 채워집니다. 빈 칸만 직접 넣으세요.</small></div>'
+        : '<div class="notice"><small>매출 현황에서 정산·광고비 리포트를 가져오면 이 칸이 자동으로 채워집니다.</small></div>') +
       '<div class="inputs four">' +
         num("s" + n + "spend", "광고비 (원, VAT 제외)", s.spend, 1000) + num("s" + n + "impr", "노출", s.impr) + num("s" + n + "clicks", "클릭", s.clicks) + num("s" + n + "leads", "DB 신청", s.leads) +
         num("s" + n + "appr", "승인 (모르면 비움)", s.appr) + num("s" + n + "freq", "빈도 (선택)", s.freq, 0.1) +
@@ -504,7 +524,7 @@
   function create(p) {
     var ageM = String(p.terms || "").match(/(\d{2})\s*(?:세)?\s*[~\-]\s*(\d{2})\s*세/);
     var o = { id: "op" + Date.now().toString(36), name: p.name || "새 캠페인", ch: p.ch || "meta", cat: p.cat || "", net: p.net || "", payout: +p.payout || 0, approve: +p.approve || 70,
-      ageMin: +p.ageMin || (ageM ? +ageM[1] : 0), ageMax: +p.ageMax || (ageM ? +ageM[2] : 0), terms: p.terms || "", head: p.head || "", fromPlan: p.fromPlan || "",
+      ageMin: +p.ageMin || (ageM ? +ageM[1] : 0), ageMax: +p.ageMax || (ageM ? +ageM[2] : 0), terms: p.terms || "", head: p.head || "", fromPlan: p.fromPlan || "", tgt: p.tgt || null,
       created: Date.now(), updated: Date.now(), launch: "", stages: {} };
     saveAll([o].concat(all()));
     curId = o.id; curStage = 1; filter = "active";
@@ -515,6 +535,12 @@
   }
 
   function init() {
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-fillrec]"); if (!b) return;
+      var n = b.dataset.fillrec, o = get(curId), r = o && fromRecords(o); if (!r) return;
+      ["spend", "impr", "clicks", "leads", "appr"].forEach(function (k) { var el = $("s" + n + k); if (el && r[k] !== "") el.value = r[k]; });
+      L.toast("매출 현황 기록으로 다시 채웠습니다");
+    });
     L.fillSelect($("onCh"), L.chOptions);
     L.fillSelect($("onCat"), D.categories.map(function (c) { return [c.id, c.name]; }), 1);
     L.fillSelect($("onNet"), D.networks.map(function (n) { return [n.id, n.name]; }), 1);
@@ -556,6 +582,6 @@
     if ($("check").hidden) L.show("check"); else renderDetail();
     renderList();
   }
-  L.ops = { create: create, open: open, get: get, dueList: dueList, nextStep: nextStep, all: all };
+  L.ops = { fromRecords: fromRecords, create: create, open: open, get: get, dueList: dueList, nextStep: nextStep, all: all };
   (L.extraInits = L.extraInits || []).push(init);
 })();

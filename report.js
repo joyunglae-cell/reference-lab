@@ -41,12 +41,16 @@
     if (a === b || a.indexOf(b) >= 0 || b.indexOf(a) >= 0) return (!o.ch || !e.ch || o.ch === e.ch || true);
     return false;
   }
+  /* 합격선 단계: A 합격(목표 이하) → 증액 → 3일 관찰 → 재증액 / B 경계(목표~한계) → 예산 고정·보완 / C 미달(한계~1.5배) → 1회 수정·예산 −20% / D 크게 미달 → 즉시 중단 */
   var VERDICT = {
-    up: ["📈", "증액", "하루 예산 +20% (2~3일 간격)"],
-    keep: ["✅", "유지", "그대로 두고 새 제목 1~2개만 추가"],
-    swap: ["🔄", "소재 교체", "이긴 소재는 두고 첫 문장·이미지만 바꾼 새 소재 추가"],
-    cut: ["✂️", "소재 끄기", "DB 0건 소재·광고 세트 끄기"],
-    stop: ["⛔", "종료 → 교체", "이 캠페인 종료하고 후보 다음 머천트로 교체"],
+    up: ["📈", "합격 · 증액", "하루 예산 +20% → 3일 그대로 두고 다시 판정 (합격선 유지되면 또 +20%)"],
+    hold: ["🟢", "증액 후 관찰", "증액 뒤 3일은 손대지 않기. 목표 이하 유지되면 다시 +20%"],
+    back: ["↩️", "증액 원복", "증액 뒤 한계를 넘었습니다 → 직전 예산으로 되돌리고 3일 관찰"],
+    expand: ["🚀", "합격 · 확장", "7일 연속 합격 · 일 예산 10만 원 이상 → 이긴 메시지로 2순위 매체 새로 셋팅"],
+    keep: ["🟡", "경계 · 보완", "예산 고정 + 제목 1~2개 교체 또는 랜딩 5원칙 보완 → 3일 재평가"],
+    swap: ["🟠", "미달 · 1회 수정", "소재·타겟·랜딩 중 1가지만 수정 + 예산 −20% → 3일 재평가, 개선 없으면 중단"],
+    cut: ["✂️", "소재 끄기", "DB 0건 소재·광고 세트 끄기 (끄기 기준 도달)"],
+    stop: ["⛔", "중단 → 교체", "크게 미달 · 승인율 미달 · 수정 후에도 미달 → 종료하고 후보 다음 머천트로"],
     learn: ["⏳", "학습 중", "게시 3일 이내 · 손대지 않기"],
     nodata: ["❔", "기록 없음", "광고비·DB를 가져오기로 넣어야 판단 가능"]
   };
@@ -68,9 +72,24 @@
     else if (arGap >= 0.15) { v = "stop"; why.push("승인율 " + pct(a14.ar) + " (예상 " + pct(aExp) + "보다 " + Math.round(arGap * 100) + "%p 낮음)"); }
     else if (a14.cost >= hi * 6 && isFinite(m14) && m14 < 0) { v = "stop"; why.push("2주 순수익률 " + pct(m14) + " 적자"); }
     else if (a3.leads === 0 && a3.cost >= hi * 2) { v = "cut"; why.push("3일 광고비 " + won(a3.cost) + " · DB 0건 (끄기 기준 " + won(hi * 2) + ")"); }
-    else if (a3.leads && a3.cpl > hi) { v = a7.cpl > hi ? "swap" : "keep"; why.push("3일 DB당 광고비 " + won(a3.cpl) + " > 한계 " + won(hi)); }
-    else if (a3.leads >= 10 && a3.cpl <= mid && (!isFinite(a14.ar) || a14.ar >= aExp - 0.05)) { v = "up"; why.push("3일 DB당 " + won(a3.cpl) + " ≤ 목표 " + won(mid) + " · DB " + a3.leads + "건"); }
-    else if (a3.leads) { why.push("3일 DB당 " + won(a3.cpl) + " (목표 " + won(mid) + " · 한계 " + won(hi) + ")"); }
+    else {
+      var c = a3.leads ? a3.cpl : Infinity, scaled = o.scaledAt ? Math.round((todayD - parse(o.scaledAt)) / 864e5) : 99;
+      var fixed = o.fixedAt ? Math.round((todayD - parse(o.fixedAt)) / 864e5) : 99;
+      var passDays = 0;
+      for (var k = 1; k <= 7; k++) { var dd = ymd(addDays(todayD, -k)), dl = mine.filter(function (e) { return e.date === dd; }), ad = agg(dl, C); if (ad.leads && ad.cpl <= mid) passDays++; else break; }
+      if (scaled <= 3 && c > hi) { v = "back"; why.push(scaled + "일 전 증액 후 DB당 " + won(c) + " > 한계 " + won(hi)); }
+      else if (scaled < 3 && c <= hi) { v = "hold"; why.push("증액 " + scaled + "일차 · DB당 " + won(c)); }
+      else if (c <= mid && a3.leads >= 10 && (!isFinite(a14.ar) || a14.ar >= aExp - 0.05)) {
+        v = passDays >= 7 && a3.cost / 3 >= 100000 ? "expand" : "up";
+        why.push("3일 DB당 " + won(c) + " ≤ 목표 " + won(mid) + " · DB " + a3.leads + "건" + (passDays ? " · 연속 합격 " + passDays + "일" : ""));
+      }
+      else if (c <= mid) { v = "keep"; why.push("목표 이하지만 DB " + a3.leads + "건으로 표본이 적음 → 예산 그대로 3일 더"); }
+      else if (c <= hi) { v = "keep"; why.push("경계: DB당 " + won(c) + " (목표 " + won(mid) + " ~ 한계 " + won(hi) + ")"); }
+      else if (c <= hi * 1.5 && fixed < 3) { v = "hold"; why.push("수정 " + fixed + "일차 관찰 · DB당 " + won(c)); }
+      else if (c <= hi * 1.5 && fixed <= 14) { v = "stop"; why.push("수정 후 3일이 지나도 미달 (DB당 " + won(c) + " > 한계 " + won(hi) + ")"); }
+      else if (c <= hi * 1.5) { v = "swap"; why.push("미달: DB당 " + won(c) + " > 한계 " + won(hi) + " (1.5배 " + won(hi * 1.5) + " 이내)"); }
+      else { v = "stop"; why.push("크게 미달: DB당 " + (isFinite(c) ? won(c) : "DB 없음") + " > 한계의 1.5배 " + won(hi * 1.5)); }
+    }
     return { o: o, v: v, V: VERDICT[v], why: why, a3: a3, a7: a7, a14: a14, hi: hi, mid: mid, age: age, ar: a14.ar, aExp: aExp };
   }
 
@@ -129,7 +148,7 @@
     var ops = (data.ops || []).filter(function (o) { return o && !o.stopped; });
     var live = ops.filter(function (o) { return o.launch; });
     var rows = live.map(function (o) { return judge(o, E, C, todayD); });
-    var order = { stop: 0, cut: 1, swap: 2, up: 3, keep: 4, learn: 5, nodata: 6 };
+    var order = { stop: 0, back: 1, cut: 2, swap: 3, keep: 4, expand: 5, up: 6, hold: 7, learn: 8, nodata: 9 };
     rows.sort(function (a, b) { return order[a.v] - order[b.v]; });
     var free = rows.filter(function (r) { return r.v === "stop"; }).length + Math.max(0, C.slots - live.length);
     var picks = nextPicks(data, live, C, Math.max(free, 0));
@@ -168,7 +187,7 @@
       var s = "   3일 광고비 " + man(r.a3.cost) + " · DB " + r.a3.leads + (r.a3.leads ? " · DB당 " + man(r.a3.cpl) : "") + (isFinite(r.ar) ? " · 승인율 " + pct(r.ar) : "");
       L.push(s);
       if (r.why.length) L.push("   → " + r.why.join(" / "));
-      if (r.v !== "keep" && r.v !== "learn") L.push("   할 일: " + r.V[2]);
+      if (r.v !== "learn" && r.v !== "nodata") L.push("   할 일: " + r.V[2]);
     });
     if (R.free > 0) {
       L.push("");

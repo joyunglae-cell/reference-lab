@@ -57,7 +57,11 @@
       ["랜딩 신청률", pct(n.cvr, 0) + " 이상"],
       ["CPC (VAT 제외)", n.ok ? won(n.cpc) + " 이하" : "단가 입력 시 계산"],
       ["DB당 광고비 (VAT 제외)", n.ok ? won(n.cap) + " 이하 = 목표 · " + won(n.limit) + " = 한계" : "단가 입력 시 계산"],
-      ["끄기 기준", n.ok ? "소재·광고 세트 지출 " + won(n.kill) + "에 DB 0건" : "목표 DB당 광고비의 2배 지출에 DB 0건"]
+      ["끄기 기준", n.ok ? "소재·광고 세트 지출 " + won(n.kill) + "에 DB 0건" : "목표 DB당 광고비의 2배 지출에 DB 0건"],
+      ["🟢 합격 → 키우기", n.ok ? "3일 DB당 " + won(n.cap) + " 이하 · DB 10건+ → 예산 +20% → 3일 그대로 → 유지되면 또 +20% (7일 연속 합격 + 일 10만 원 이상이면 2순위 매체로 확장)" : "목표 이하 3일 → +20% → 3일 관찰 반복"],
+      ["🟡 경계 → 보완", n.ok ? won(n.cap) + " ~ " + won(n.limit) + " → 예산 고정, 제목 1~2개 교체 또는 랜딩 5원칙 보완 → 3일 재평가" : "목표~한계 사이 → 예산 고정·소재 보완"],
+      ["🟠 미달 → 1회 수정", n.ok ? won(n.limit) + " ~ " + won(n.limit * 1.5) + " → 소재·타겟·랜딩 중 1가지만 수정 + 예산 −20% → 3일 뒤에도 미달이면 중단" : "한계~1.5배 → 1가지 수정 후 3일"],
+      ["🔴 크게 미달 → 중단", n.ok ? won(n.limit * 1.5) + " 초과, " + won(n.kill) + " 쓰고 DB 0건, 또는 2주 승인율이 예상보다 15%p↓ → 바로 중단하고 후보 다음 머천트로" : "한계 1.5배 초과·끄기 기준·승인율 미달 → 중단"]
     ].concat(p && p.extra ? [[p.extra[0], f(p.extra[1])]] : []);
   }
 
@@ -176,7 +180,7 @@
     var p = BY[id], f = filler(id, ctx), w = L.flow && L.flow.work(), pickT = sel(id).t;
     var name = (w && w.name ? w.name : (cat ? cat.keywords[0] : "새 캠페인")) + " · " + L.chName[id];
     if (w) L.flow.patch({ platform: id, made: true });
-    L.ops.create({ name: name, ch: id, cat: ctx.cat || "", net: w ? w.net : "", payout: ctx.payout, approve: ctx.approve,
+    L.ops.create({ name: name, ch: id, cat: ctx.cat || "", net: w ? w.net : "", payout: ctx.payout, approve: ctx.approve, tgt: w && w.tgt || null,
       terms: ctx.terms || (ctx.age ? ctx.age + "세" : ""), head: pickT || (p ? f(p.copy[0][1]) : ""), fromPlan: text(id, ctx) });
   }
 
@@ -199,6 +203,21 @@
   /* 제목·소제목 후보: 매체 카피 공식 + 업종 앵글 */
   var TITLE_RX = /(제목|헤드라인|카피 A|카피 B|첫 줄|첫 자막|썸네일|캡션)/, SUB_RX = /(설명|본문|서브)/;
   function cleanAngle(x) { return String(x).replace(/\(.*?\)/g, "").trim(); }
+  /* 광고 효율 점수: 숫자·대상·구체적 혜택·부담 낮춤·궁금증 가점, AI 티 나는 상투어·과장·느낌표 남발 감점 */
+  var CLICHE = /(놓치지 마세요|지금 바로|특별한|완벽한|혁신|최고의|놀라운|단 하나의|꿀팁|대박|역대급|무조건|100%|여러분|확실한|압도적|레전드|필수템|인생템|강력 추천|만족도 최고)/;
+  function eff(t, cat, max, win) {
+    t = String(t || ""); var sc = 40, tw = cat ? String(cat.target).split(/[,·\s]/).filter(function (x) { return x.length >= 2; }) : [];
+    if (/\d/.test(t)) sc += 15;
+    if (/(\d{2}대|\d{2}~\d{2}|부모|신혼|직장인|사장님|운전자|주부|1인|자영업|학생|우리 동네)/.test(t) || tw.some(function (w) { return t.indexOf(w.replace(/(을|를)$/, "")) >= 0; })) sc += 15;
+    if (/(무료|절감|할인|비교|환급|지원|사은품|만 원|원|혜택|조회|견적)/.test(t)) sc += 12;
+    if (/(1분|3분|간단|조회만|확인만|부담 없|결정은 천천히|상담만)/.test(t)) sc += 8;
+    if (/\?|왜|이유|차이|몰랐|모르고/.test(t)) sc += 8;
+    if (t.length > max) sc -= 15; else if (t.length >= 10) sc += 5;
+    if (CLICHE.test(t)) sc -= 25;
+    if ((t.match(/!/g) || []).length > 1 || /[\u{1F300}-\u{1FAFF}]/u.test(t)) sc -= 10;
+    if (win) sc += 20;
+    return Math.max(0, Math.min(100, sc));
+  }
   function candidates(id, ctx) {
     var p = BY[id], f = filler(id, ctx), cat = L.catById(ctx.cat), c = cat || { angles: ["무료 확인"], keywords: ["무료 상담"] };
     var T = L.wins ? L.wins.titles(ctx.cat).map(function (t) { return t.slice(0, 40); }) : [], Sb = [];
@@ -212,8 +231,13 @@
     Sb.push(f("{benefit}"), f("{target}{이라면} 해당돼요 · 1분이면 확인"), "1분 신청 · 상담은 무료, 결정은 천천히", f("{target} 맞춤으로 {number} 비교"));
     var nowL = L.lpfit && cat ? (L.lpfit.NOW[cat.id] || [])[0] : "";
     if (nowL) Sb.push(nowL);
+    if (!search && id !== "danggeun" && id !== "kakao") T.push(f("{target}{이라면} {keyword}, 1분 비교부터 해 보세요"), f("같은 {keyword}인데 내는 돈이 다른 이유"), f("{keyword} 조회만 해 봐도 차이가 보여요"));
     var uniq = function (arr) { var seen = {}; return arr.filter(function (x) { x = x.trim(); if (!x || seen[x]) return false; seen[x] = 1; return true; }); };
-    return { t: uniq(T.concat(mk[id] && mk[id].aiT || [])), s: uniq(Sb.concat(mk[id] && mk[id].aiS || [])) };
+    var max = id === "danggeun" ? 28 : ((((D.opsRules || {}).spec || {})[id] || {}).headMax || 30), wins = L.wins ? L.wins.titles(ctx.cat) : [];
+    var rank = function (arr, mx) { return arr.filter(function (x) { return !CLICHE.test(x) || wins.indexOf(x) >= 0; }).map(function (x) { return { v: x, e: eff(x, cat, mx, wins.indexOf(x) >= 0) }; }).sort(function (a, b) { return b.e - a.e; }); };
+    var tr = rank(uniq(T.concat(mk[id] && mk[id].aiT || [])), max), sr = rank(uniq(Sb.concat(mk[id] && mk[id].aiS || [])), 40);
+    var score = {}; tr.concat(sr).forEach(function (x) { score[x.v] = x.e; });
+    return { t: tr.map(function (x) { return x.v; }), s: sr.map(function (x) { return x.v; }), score: score };
   }
   function renderCopy(ctx) {
     var id = cur, p = BY[id], sp = ((D.opsRules || {}).spec || {})[id] || {}, max = sp.headMax || 30;
@@ -224,17 +248,20 @@
     if (!m.s || cand.s.indexOf(m.s) < 0 && !m.edited) m.s = sList[0] || "";
     var opt = function (name, v, on) {
       var len = v.length, over = name === "mkT" && len > max;
-      return '<label class="mkopt' + (on ? " on" : "") + '"><input type="radio" name="' + name + '" value="' + esc(v) + '"' + (on ? " checked" : "") + "><span>" + esc(v) + '</span><small class="' + (over ? "warnc" : "muted") + '">' + len + "자" + (over ? " · 길어요" : "") + "</small></label>";
+      var e = cand.score[v], ec = e >= 75 ? "good" : e >= 55 ? "warn" : "none";
+      return '<label class="mkopt' + (on ? " on" : "") + '"><input type="radio" name="' + name + '" value="' + esc(v) + '"' + (on ? " checked" : "") + "><span>" + esc(v) + '</span><small class="' + (over ? "warnc" : "muted") + '">' + (e != null ? '<span class="pill ' + ec + '">효율 ' + e + "</span> " : "") + len + "자" + (over ? " · 길어요" : "") + "</small></label>";
     };
     $("mkCopy").innerHTML =
       '<div class="row between"><h3 class="sub">추천 제목 · 소제목 <small class="muted">' + esc(L.chName[id]) + " 톤 · 제목 " + max + '자 안팎</small></h3><div class="row"><button class="btn ghost sm" type="button" id="mkMore">↻ 다른 안</button><button class="btn ghost sm" type="button" id="mkAiT">AI 추천</button></div></div>' +
       '<p class="fitline">' + L.emph(p.tone) + "</p>" +
+      '<p class="note">효율 점수 순: 숫자·대상·구체적 혜택·부담 낮춤·궁금증은 가점, \'놓치지 마세요·특별한·최고의\' 같은 AI 티 나는 상투어와 느낌표 남발은 감점(상투어 문구는 후보에서 뺌). 이긴 소재는 가장 위.</p>' +
       "<h4>제목</h4>" + '<div class="mkopts">' + tList.map(function (v) { return opt("mkT", v, v === m.t); }).join("") + "</div>" +
       "<h4>소제목 · 본문 첫 줄</h4>" + '<div class="mkopts">' + sList.map(function (v) { return opt("mkS", v, v === m.s); }).join("") + "</div>" +
       '<div class="inputs"><label class="f full">제목 직접 수정<input type="text" id="mkTitle" value="' + esc(m.t) + '"></label><label class="f full">소제목 직접 수정<input type="text" id="mkSub" value="' + esc(m.s) + '"></label></div>' +
       '<div class="row"><button class="btn ghost sm" type="button" id="mkCopyBtn">제목 · 소제목 복사</button></div>' +
       (L.catById(ctx.cat) ? '<div class="avoid"><b>피할 표현</b> ' + esc(L.catById(ctx.cat).avoid) + "</div>" : "");
     if (L.lpfit) L.lpfit.render();
+    if (L.platguide) L.platguide.render(id, ctx);
   }
 
   /* 이미지: 비율 · 지시문 · 캔버스 합성 */
@@ -269,7 +296,8 @@
     var page = String((w && w.page) || ($("lpText") && $("lpText").value) || "").replace(/\s+/g, " ").slice(0, 240);
     var overlay = $("mkOverlay").checked, r = curRatio();
     return [
-      "Create a photorealistic advertising image for a Korean " + (ch ? ch.name : cur) + " ad, aspect ratio " + (API_RATIO[r] || r) + ".",
+      "Create an ad image for a Korean " + (ch ? ch.name : cur) + " ad, aspect ratio " + (API_RATIO[r] || r) + ".",
+      "It must look like an ordinary photo a real Korean person took on a smartphone: natural uneven light, slight grain, candid off-center framing, everyday clutter, real skin texture. NOT glossy, NOT CGI, NOT a perfect stock photo, no plastic skin, no oversaturated colors, no surreal or fantasy elements, no AI-looking symmetry.",
       "Offer: " + (cat ? cat.name : "consultation service") + (page ? " — landing page says: \"" + page + "\"" : "") + ".",
       "Audience: " + (cat ? cat.target : "Korean adults") + ".",
       "Scene: " + (SCENE[ctx.cat] || "a trustworthy, bright real-life scene related to the offer") + ".",
@@ -364,20 +392,29 @@
       : "이미지 생성은 <b>Gemini API 키</b>가 필요합니다. 키가 없으면 위 시안을 쓰거나 지시문을 복사해 Gemini 앱에서 만드세요. " + '<button class="linkbtn" type="button" data-goto="settings">설정 열기</button>';
     draw();
   }
-  function genImage() {
-    var S = L.settings(), b = $("mkGen"), msg = $("mkMsg");
-    if (!S.geminiKey) { renderImg(readForm()); L.toast("설정에서 Gemini API 키를 넣으면 이미지를 만들 수 있습니다"); return; }
+  /* 만든 이미지·붙여넣은 이미지·올린 사진을 배경으로 넣고 제목 합성 */
+  function useImage(url, note, more) {
+    var id = cur, msg = $("mkMsg"), im = new Image();
+    im.onload = function () {
+      imgs[id] = [url].concat(more || [], imgs[id] || []).slice(0, 8);
+      if (cur === id) { bg = im; draw(); thumbs(); }
+      delete msg.dataset.busy; msg.dataset.keep = id; msg.textContent = note; made();
+    };
+    im.onerror = function () { delete msg.dataset.busy; msg.textContent = "이미지를 읽지 못했습니다. JPG·PNG로 다시 시도하세요."; };
+    im.src = url;
+  }
+  function genImage(ev, engine) {
+    var S = L.settings(), b = engine === "free" ? $("mkFree") : $("mkGen"), msg = $("mkMsg"), label = b.textContent;
     var refs = $("lpImgs") ? Array.prototype.slice.call($("lpImgs").files || []) : [];
     var prompt = $("mkPrompt").value + (refs.length ? "\nUse the attached landing page screenshot(s) only for product and color cues. Do not copy any text from them." : "");
-    b.disabled = true; b.textContent = "생성 중…"; msg.dataset.busy = "1"; msg.innerHTML = '<span class="spin"></span> 이미지를 만드는 중입니다. 10~30초 걸립니다…';
-    var id = cur, r = curRatio();
-    window.LabAI.image({ settings: S, prompt: prompt, aspect: API_RATIO[r] || r, refs: refs }).then(function (urls) {
-      imgs[id] = urls.concat(imgs[id] || []).slice(0, 8);
-      var im = new Image(); im.onload = function () { if (cur === id) { bg = im; draw(); thumbs(); } }; im.src = urls[0];
-      thumbs(); delete msg.dataset.busy; msg.dataset.keep = id; msg.textContent = "이미지 " + urls.length + "장을 만들었습니다. PNG 저장을 누르면 제목이 합성된 광고 이미지로 저장됩니다.";
-      made();
-    }).catch(function (e) { delete msg.dataset.busy; msg.textContent = (e && e.message) || "이미지 생성에 실패했습니다"; L.toast(msg.textContent); })
-      .then(function () { b.disabled = false; b.textContent = "나노바나나로 이미지 생성"; });
+    b.disabled = true; b.textContent = "생성 중…"; msg.dataset.busy = "1"; msg.innerHTML = '<span class="spin"></span> 이미지를 만드는 중입니다. 10~40초 걸립니다…';
+    var r = curRatio();
+    var job = { settings: S, prompt: prompt, aspect: API_RATIO[r] || r, refs: refs };
+    var call = engine === "free" ? window.LabAI.freeImage(job).then(function (u) { job.used = "free"; return u; }) : window.LabAI.imageAuto(job);
+    call.then(function (urls) {
+      useImage(urls[0], (job.note ? job.note + " · " : "") + (job.used === "free" ? "무료 엔진으로" : "나노바나나로") + " 이미지를 만들었습니다. PNG 저장을 누르면 제목이 합성된 광고 이미지로 저장됩니다.", urls.slice(1));
+    }).catch(function (e) { delete msg.dataset.busy; msg.textContent = (e && e.message) || "이미지 생성에 실패했습니다"; L.toast(String(msg.textContent).split("\n")[0]); })
+      .then(function () { b.disabled = false; b.textContent = label; });
   }
   function download() {
     var cv = $("mkCanvas");
@@ -399,6 +436,7 @@
       "업종: " + (cat ? cat.name + " / 타깃 " + cat.target + " / 고민 " + cat.pain + " / 혜택 " + cat.benefit : "미정"),
       w && w.page ? "랜딩 페이지 내용: " + String(w.page).slice(0, 500) : "",
       cat ? "피할 표현: " + cat.avoid : "", "단정·과장 금지, 후기형이면 [광고] 표기.",
+      "[사람처럼 쓰기] 실제 한국 사람이 쓴 말투로. '놓치지 마세요·특별한·최고의·완벽한·혁신·지금 바로' 같은 상투어 금지, 느낌표·이모지 남발 금지, 과장 금지. 구체적인 숫자·대상·상황으로 말하기. 번역투(~하는 것은, ~를 통해) 피하기.",
       "랜딩 5원칙: ① 제목의 핵심 단어를 랜딩 첫 화면과 같게 ② 소제목은 '나도 해당되는지'(대상·연령) 또는 '왜 지금'(실제 기한·혜택만) ③ 숫자 1개 ④ 대충 봐도 꽂히게 짧게",
       '출력은 JSON 한 줄만: {"titles":["..."],"subs":["..."]}'
     ].filter(Boolean).join("\n");
@@ -458,6 +496,7 @@
       "[역할] 너는 " + L.chById(id).name + " 사용자의 시선을 0.5초 만에 잡는 한국 퍼포먼스 마케터다.",
       "[입력] 업종: " + (cat ? cat.name + " / 타깃 " + cat.target + " / 고민 " + cat.pain + " / 혜택 " + cat.benefit : "미정") + (w && w.page ? "\n랜딩 페이지 내용: " + String(w.page).slice(0, 600) : ""),
       "[매체 톤] " + BY[id].tone.replace(/\*\*/g, ""),
+      "[사람처럼 쓰기] 실제 한국 사람이 쓴 말투로. '놓치지 마세요·특별한·최고의·완벽한·혁신·지금 바로' 같은 상투어 금지, 느낌표·이모지 남발 금지, 과장 금지. 구체적인 숫자·대상·상황으로 말하기. 번역투(~하는 것은, ~를 통해) 피하기.",
       "[랜딩 5원칙] 문구는 랜딩 첫 화면 메시지와 같은 약속이어야 함 · 대상이 바로 보이게 · 왜 이것+왜 지금(실제 조건만) · 짧고 숫자 1개",
       "[제약] 1. 공백 포함 " + max + "자 이내 2. 과장·허위 표현 금지('최고','1위','무조건','공짜','100%') " + (cat ? "3. 피할 표현: " + cat.avoid : ""),
       "[앵글] " + angles.join(" / ") + " — 각 앵글마다 5개씩 총 20개",
@@ -488,7 +527,14 @@
     var h = function (x) { return esc(x); };
     var title = m.t || (cat ? cat.keywords[0] + " 무료 확인" : "무료 상담 안내"), sub = m.s || (cat ? cat.benefit : "");
     // 랜딩 5원칙: 같은 메시지 → 대상 → 왜 이것 → 왜 지금 → 버튼 → 안심
-    var K = L.lpfit ? L.lpfit.kit(ctx, title, sub) : { targets: [], whyNow: [], safe: [] };
+    var K = L.lpfit ? L.lpfit.kit(ctx, title, sub) : { targets: [], whyNow: [], safe: [] }, cta = cat ? "1분 무료로 확인하기" : "신청하러 가기";
+    // 5원칙 패널에서 'AI 최적 랜딩전환 → 브릿지에 적용'한 문구가 있으면 그것을 씀
+    var O = L.lpfit && L.lpfit.opt ? L.lpfit.opt() : null;
+    if (O && O.apply) {
+      title = O.hero || title; sub = O.heroSub || sub; cta = O.cta || cta;
+      if (O.whyThis && O.whyThis.length) pts = O.whyThis.slice(0, 3);
+      K = { targets: O.targets || [], whyNow: O.whyNow || [], safe: (O.safe || []).map(function (x) { return ["", x]; }) };
+    }
     return [
       "<!doctype html>", '<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
       "<title>" + h(title) + "</title>", '<meta name="robots" content="noindex">',
@@ -501,7 +547,7 @@
       K.targets.length ? '<div class="who"><h2>이 중 하나라도 해당되면 신청할 수 있어요</h2><ul>' + K.targets.slice(0, 3).map(function (x) { return "<li>" + h(x) + "</li>"; }).join("") + "</ul></div>" : "",
       "<h2>이런 걸 받을 수 있어요</h2><ul>" + pts.map(function (x) { return "<li>" + h(x) + "</li>"; }).join("") + "</ul>",
       K.whyNow.length && $("brNow").checked ? '<p class="now">⏰ ' + h(K.whyNow[0]) + "</p>" : "",
-      '<a class="go" id="go" href="' + h(safeUrl) + '" rel="nofollow">' + h(cat ? "1분 무료로 확인하기" : "신청하러 가기") + " →</a>",
+      '<a class="go" id="go" href="' + h(safeUrl) + '" rel="nofollow">' + h(cta) + " →</a>",
       K.safe.length && $("brSafe").checked ? '<ul class="safe">' + K.safe.slice(0, 3).map(function (x) { return "<li>" + h(x[1].replace(/\s*\((개인정보 처리방침 링크|광고주 확인 후 사용)\)/g, "")) + "</li>"; }).join("") + "</ul>" : "",
       '<p class="note">이 페이지는 제휴 마케팅 광고 안내 페이지입니다. 신청은 광고주(서비스 제공사) 페이지에서 진행되며, 운영자는 광고주로부터 수수료를 받을 수 있습니다. 운영자는 광고주의 공식 대리점이 아닙니다.' + ($("brOwner").value.trim() ? "<br>" + h($("brOwner").value.trim()) : "") + "</p>",
       "</main>",
@@ -524,7 +570,7 @@
     if (!force && loadedAt === stamp) return;
     loadedAt = stamp;
     $("stCat").value = w.cat || ""; $("stPayout").value = w.payout || ""; $("stApprove").value = w.approve || 70;
-    $("stAge").value = L.flow.ageOf(w.media);
+    $("stAge").value = w.tgt && w.tgt.ageMin && w.tgt.ageMax ? w.tgt.ageMin + "~" + w.tgt.ageMax : L.flow.ageOf(w.media);
     if (!cur && (w.platform || w.best)) cur = w.platform || w.best;
   }
   function render() {
@@ -565,6 +611,7 @@
       "당신은 한국 CPA 제휴마케팅(DB 캠페인)과 " + L.chById(id).name + " 광고 제작 전문가입니다.",
       "아래 셋팅안을 바탕으로 이 매체에서 바로 집행할 수 있는 광고 소재와 셋팅을 완성해 주세요. 확인하지 않은 수치를 지어내지 말고, 매체 정책·업종 심의를 지키는 표현만 쓰세요.",
       "", "[고른 제목] " + (m.t || "-") + " / [고른 소제목] " + (m.s || "-"), "", text(id, ctx), "",
+      "문구는 실제 한국 사람이 쓴 말투로: '놓치지 마세요·특별한·최고의·완벽한·혁신·지금 바로' 같은 상투어, 느낌표·이모지 남발, 번역투 금지. 이미지·영상은 스마트폰으로 찍은 실제 사진·영상 느낌(AI 같은 매끈한 그림 금지).",
       "다음 순서로 답하세요:",
       "## 이 매체에서 이기는 이유와 주의점 (3줄)",
       "## 완성 소재 3안 (각각: 첫 문장 · 화면/이미지 구성 · 자막·본문 · CTA · 규격)",
@@ -611,21 +658,34 @@
     $("mkPrompt").addEventListener("input", function () { $("mkPrompt").dataset.edited = "1"; });
     $("mkPromptReset").addEventListener("click", function () { delete $("mkPrompt").dataset.edited; $("mkPrompt").value = buildPrompt(readForm()); });
     $("mkPromptCopy").addEventListener("click", function () { L.copyText($("mkPrompt").value, "이미지 지시문을 복사했습니다"); });
-    $("mkGen").addEventListener("click", genImage);
+    $("mkGen").addEventListener("click", function (e) { genImage(e, "auto"); });
+    $("mkFree").addEventListener("click", function (e) { genImage(e, "free"); });
+    // Ultra 구독의 Gemini 앱(나노바나나 Pro)으로 만들기: 지시문 복사 + 앱 열기 → 이미지 복사해 Ctrl+V
+    $("mkGemApp").addEventListener("click", function () {
+      var p = $("mkPrompt").value + "\nAspect ratio " + curRatio().replace("비즈보드", "21:9") + ". No text or letters in the image.";
+      try { navigator.clipboard.writeText(p); } catch (x) {}
+      window.open("https://gemini.google.com/app", "_blank", "noopener");
+      var msg = $("mkMsg"); msg.dataset.keep = cur;
+      msg.textContent = "지시문을 복사했습니다. Gemini 앱에 붙여넣어 이미지를 만든 뒤, 이미지를 복사해 이 화면에서 Ctrl+V(휴대폰은 저장 후 '내 사진으로 만들기')를 누르세요.";
+    });
+    document.addEventListener("paste", function (e) {
+      if (!$("studio") || $("studio").hidden) return;
+      var t = e.target; if (t && /INPUT|TEXTAREA/.test(t.tagName)) return;
+      var items = (e.clipboardData && e.clipboardData.items) || [];
+      for (var i = 0; i < items.length; i++) {
+        if (/^image\//.test(items[i].type)) {
+          var f = items[i].getAsFile(); if (!f) continue;
+          e.preventDefault();
+          var rd = new FileReader(); rd.onload = function () { useImage(rd.result, "붙여넣은 이미지를 배경으로 넣었습니다. 제목·소제목이 합성됐습니다. PNG 저장을 누르세요."); }; rd.readAsDataURL(f);
+          return;
+        }
+      }
+    });
     // 이미지 생성 한도가 막혔을 때도: 내 사진(또는 Gemini 앱에서 만든 이미지)을 배경으로 제목 합성
     $("mkBgFile").addEventListener("change", function () {
       var f = $("mkBgFile").files[0]; if (!f) return;
       var rd = new FileReader();
-      rd.onload = function () {
-        var id = cur, url = rd.result, im = new Image();
-        im.onload = function () {
-          imgs[id] = [url].concat(imgs[id] || []).slice(0, 8);
-          if (cur === id) { bg = im; draw(); thumbs(); }
-          var msg = $("mkMsg"); delete msg.dataset.busy; msg.dataset.keep = id;
-          msg.textContent = "내 사진을 배경으로 넣었습니다. 제목·소제목이 합성됐습니다. PNG 저장을 누르세요."; made();
-        };
-        im.src = url;
-      };
+      rd.onload = function () { useImage(rd.result, "내 사진을 배경으로 넣었습니다. 제목·소제목이 합성됐습니다. PNG 저장을 누르세요."); };
       rd.readAsDataURL(f); $("mkBgFile").value = "";
     });
     $("bkAi").addEventListener("click", aiBatch);
@@ -640,7 +700,7 @@
       var b = e.target.closest("[data-bkimg]"); if (!b) return;
       var t = batch(cur, readForm()).imgs[+b.dataset.bkimg]; if (!t) return;
       $("mkPrompt").value = t + "\nAspect ratio " + (API_RATIO[curRatio()] || curRatio()) + "."; $("mkPrompt").dataset.edited = "1";
-      $("mkPrompt").closest("details").open = true; $("mkImg").scrollIntoView({ block: "start", behavior: "smooth" }); L.toast("이미지 지시문을 넣었습니다. 나노바나나로 이미지 생성을 누르세요");
+      $("mkPrompt").closest("details").open = true; $("mkImg").scrollIntoView({ block: "start", behavior: "smooth" }); L.toast("이미지 지시문을 넣었습니다. 이미지 생성을 누르세요");
     });
     var bst = L.store.get("bridge", {});
     $("brPixel").value = bst.pixel || ""; $("brGtm").value = bst.gtm || ""; $("brOwner").value = bst.owner || ""; $("brExtra").value = bst.extra || "";
@@ -652,6 +712,19 @@
         L.store.set("bridge", { pixel: $("brPixel").value.trim(), gtm: $("brGtm").value.trim(), owner: $("brOwner").value.trim(), extra: $("brExtra").value, now: $("brNow").checked, safe: $("brSafe").checked });
         renderBridge();
       });
+    });
+    L.on("lpopt", function () { if ($("brOut")) renderBridge(); });
+    $("brView").addEventListener("click", function () {
+      renderBridge();
+      var old = document.getElementById("brModal"); if (old) old.remove();
+      var m = document.createElement("div"); m.id = "brModal"; m.className = "brmodal"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "브릿지 페이지 미리보기");
+      m.innerHTML = '<div class="brbox"><div class="row between"><b>브릿지 페이지 미리보기 <small class="muted">휴대폰 화면 크기 · 픽셀·GTM은 미리보기에서 실행하지 않음</small></b><button class="btn ghost sm" type="button" id="brClose">닫기</button></div><div class="brphone"><iframe id="brFrame" sandbox="" title="브릿지 페이지 미리보기"></iframe></div></div>';
+      document.body.appendChild(m);
+      $("brFrame").srcdoc = $("brOut").value.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<noscript[\s\S]*?<\/noscript>/gi, "");
+      var close = function () { m.remove(); document.removeEventListener("keydown", esc2); };
+      var esc2 = function (e) { if (e.key === "Escape") close(); };
+      $("brClose").addEventListener("click", close); m.addEventListener("click", function (e) { if (e.target === m) close(); });
+      document.addEventListener("keydown", esc2); $("brClose").focus();
     });
     $("brCopy").addEventListener("click", function () { L.copyText($("brOut").value, "브릿지 페이지 HTML을 복사했습니다. index.html로 저장해 내 도메인에 올리세요"); });
     $("mkDown").addEventListener("click", download);
@@ -672,7 +745,7 @@
     if (id && BY[id]) { cur = id; bg = null; delete $("mkPrompt").dataset.edited; if (L.flow && L.flow.work()) L.flow.patch({ platform: id }); }
     L.show("studio");
   }
-  L.studio = { block: block, card: card, text: text, numbers: numbers, has: has, open: open, candidates: candidates,
+  L.studio = { filler: filler, block: block, card: card, text: text, numbers: numbers, has: has, open: open, candidates: candidates,
     current: function () { return cur; }, startOps: function () { opsFor(cur, readForm(), L.catById(readForm().cat)); }, draw: draw };
   (L.extraInits = L.extraInits || []).push(init);
 })();
